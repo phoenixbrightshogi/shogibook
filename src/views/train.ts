@@ -1,5 +1,6 @@
 import { sideMark, sideName, type App, type View } from '../app';
 import { Board, type Side } from '../board';
+import { movesAt } from '../explorer';
 import { edgesAt, gradeMove, isMine, walk, type Repertoire } from '../repertoire';
 import { moveLabel, play, posKey, replay, type Pos } from '../shogi';
 import { isDue } from '../srs';
@@ -27,7 +28,7 @@ function extend(rep: Repertoire, side: Side, moves: string[], wantDue: boolean, 
     } else {
       const dueFirst = wantDue ? edges.filter(e => hasDueBelow(rep, side, pos, e.usi, now)) : [];
       const pool = dueFirst.length ? dueFirst : edges;
-      pick = pool[Math.floor(Math.random() * pool.length)];
+      pick = weightedPick(pool, pos);
     }
     const next = play(pos, pick.usi);
     if (!next || seen.has(posKey(next))) break;
@@ -36,6 +37,18 @@ function extend(rep: Repertoire, side: Side, moves: string[], wantDue: boolean, 
     pos = next;
   }
   return out;
+}
+
+/** Picks an opponent reply, favoring the ones played most often in the user's games. */
+function weightedPick<T extends { usi: string }>(pool: T[], pos: Pos): T {
+  const counts = new Map(movesAt(pos).map(m => [m.usi, m.n]));
+  const weights = pool.map(e => (counts.get(e.usi) ?? 0) + 1);
+  let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < pool.length; i++) {
+    r -= weights[i];
+    if (r < 0) return pool[i];
+  }
+  return pool[pool.length - 1];
 }
 
 function hasDueBelow(rep: Repertoire, side: Side, from: Pos, usi: string, now: number): boolean {

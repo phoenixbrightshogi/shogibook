@@ -35,10 +35,12 @@ export function homeView(app: App): View {
     </div>`).join('');
 
   const gapRows = data.flatMap(({ side, gaps }) => gaps.slice(0, 6).map(g => {
-    const target = g.kind === 'book' ? [...g.path, g.usi!] : g.path;
-    const what = g.kind === 'book'
-      ? `No answer to ${esc(moveLabel(g.pos, g.usi!, notation))}${g.openings?.length ? ` <span class="muted">(${esc(g.openings.map(o => o.name).join(', '))})</span>` : ''}`
-      : 'Line ends after the opponent\'s move';
+    const target = g.usi ? [...g.path, g.usi] : g.path;
+    const what = g.kind === 'games'
+      ? `No answer to ${esc(moveLabel(g.pos, g.usi!, notation))} <span class="muted">(played in ${Math.round((g.share ?? 0) * 100)}% of your games here, ${plural(g.games ?? 0, 'game')})</span>`
+      : g.kind === 'book'
+        ? `No answer to ${esc(moveLabel(g.pos, g.usi!, notation))}${g.openings?.length ? ` <span class="muted">(${esc(g.openings.slice(0, 2).map(o => o.name).join(', '))})</span>` : ''}`
+        : 'Line ends after the opponent\'s move';
     return `<a class="row link" href="#/build/${side}${lineParam(target)}">
       <span class="move">${sideMark(side)} ${sideName(side)}</span>
       <span class="meta">${what} · ${g.path.length ? `after ${plural(g.path.length, 'move')}` : 'at the start'}</span>
@@ -60,7 +62,7 @@ export function homeView(app: App): View {
     <section class="grid-2">${cards}</section>
     ${gapRows ? `<section class="card">
       <h2>Gaps to fill</h2>
-      <p class="muted small">Library replies you have no answer for, and lines that stop after the opponent moves.</p>
+      <p class="muted small">Common replies from your games and library replies you have no answer for, and lines that stop after the opponent moves.</p>
       ${gapRows}
     </section>` : ''}
     ${!totalMoves ? `<section class="card how">

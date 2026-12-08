@@ -197,6 +197,24 @@ label.inline input { width: 70px; padding: 6px 8px; }
 .row.book .move { color: var(--theirs); }
 .row.link { grid-template-columns: 110px 1fr; }
 
+.row.ex-row { grid-template-columns: auto 1fr 120px; }
+.result-bar {
+  display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: #3a3f49;
+}
+.result-bar .sw, .key.sw { background: #f1d7a2; }
+.result-bar .gw, .key.gw { background: #4b5563; }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 10px; vertical-align: -1px; }
+.key:first-child { margin-left: 0; }
+.legend { margin-top: 8px; }
+.row .games { color: var(--theirs); font-size: 12px; white-space: nowrap; }
+.dropzone {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center;
+  padding: 22px 12px; border: 2px dashed var(--line); border-radius: 10px; cursor: pointer;
+  background: var(--bg-2);
+}
+.dropzone:hover { border-color: var(--muted); }
+.dropzone.busy { border-color: var(--accent); cursor: progress; }
+
 .progress { height: 6px; background: var(--bg-2); border-radius: 3px; overflow: hidden; margin-bottom: 6px; }
 .progress div { height: 100%; background: var(--accent); transition: width 0.3s; }
 .prompt {

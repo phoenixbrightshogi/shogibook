@@ -7,7 +7,9 @@ import './styles/app.css';
 import { parseSide, type App, type Route, type View } from './app';
 import { load, save } from './storage';
 import { toast } from './ui';
+import { loadExplorer } from './explorer';
 import { buildView } from './views/build';
+import { explorerView } from './views/explorer';
 import { homeView } from './views/home';
 import { libraryView, openingView } from './views/library';
 import { settingsView } from './views/settings';
@@ -22,6 +24,7 @@ root.innerHTML = `
       <a href="#/build/sente" data-nav="build">Build</a>
       <a href="#/train/all" data-nav="train">Train</a>
       <a href="#/library" data-nav="library">Library</a>
+      <a href="#/explorer" data-nav="explorer">My games</a>
       <a href="#/settings" data-nav="settings">Settings</a>
     </nav>
     <button class="piece-toggle" title="Switch piece set">Kanji</button>
@@ -82,6 +85,9 @@ function route() {
     case 'library':
       view = parts[1] ? openingView(app, parts[1]) : libraryView(app);
       break;
+    case 'explorer':
+      view = explorerView(app, lineFrom(params));
+      break;
     case 'settings':
       view = settingsView(app);
       break;
@@ -97,4 +103,4 @@ function route() {
 
 app.applySettings();
 window.addEventListener('hashchange', route);
-route();
+loadExplorer().finally(route);

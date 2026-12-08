@@ -5,7 +5,8 @@ Build your shogi opening repertoire and memorize it with spaced repetition.
 - **Build** a repertoire for Sente and for Gote by playing moves on the board. Transpositions merge automatically, and each move can have a note.
 - **Train** with spaced repetition. Shogibook plays the opponent's replies and you play your moves from memory. Moves you miss come back sooner.
 - **Library** of common openings (Yagura, Bishop Exchange, Double Wing Attack, Side Pawn Capture, Static Rook vs Ranging Rook, Fourth File Rook, Third File Rook, Central Rook and Quick Ishida). Add any line to your repertoire with one click.
-- **Gaps** on the home page show library replies you have no answer for, and lines that stop after the opponent's move.
+- **My games explorer**: import your own KIF or CSA game records (files or a whole folder; UTF-8 or Shift_JIS). Shogibook counts how often each move was played and who won, then shows those numbers in the builder, flags common replies you have no answer for, and plays the opponent's most common replies more often in training. The games and statistics stay on your device in IndexedDB; nothing is uploaded.
+- **Gaps** on the home page show common replies from your games and library replies you have no answer for, and lines that stop after the opponent's move.
 - **Import** KIF game records or USI move lists.
 - **Pieces**: switch between kanji (Ryoko) and Shogibook's international set, which shows how each piece moves.
 - **Notation**: Western (P-76) or Japanese (７六歩).
@@ -21,6 +22,7 @@ npm install
 npm run dev        # local dev server at http://localhost:5173
 npm run build      # production build in dist/
 node scripts/check-openings.mjs   # checks every library line is legal
+node scripts/check-games.mjs      # checks the KIF and CSA readers
 node scripts/gen-pieces.mjs       # regenerates piece SVGs and piece CSS
 ```
 
@@ -35,6 +37,8 @@ node scripts/gen-pieces.mjs       # regenerates piece SVGs and piece CSS
 | `src/repertoire.ts` | Repertoire graph: add, delete, notes, stats |
 | `src/srs.ts` | Spaced repetition scheduling (simplified SM-2) |
 | `src/coverage.ts` | Gap finder |
+| `src/games.ts` | KIF and CSA game readers |
+| `src/explorer.ts` | Opening statistics from imported games, stored in IndexedDB |
 | `src/openings-data.ts` | Opening library lines (USI) |
 | `scripts/gen-pieces.mjs` | Draws the international piece set and builds both piece stylesheets |
 
