@@ -5,6 +5,7 @@ import { saveExplorer, setGameSide, storedGames, type StoredGame } from '../expl
 import { mySide, outcome, reviewGame, type GameReview } from '../gameReview';
 import { openingNameAt } from '../library';
 import { addLine, edgesAt, gradeMove } from '../repertoire';
+import { syncLishogi } from '../lishogiSync';
 import { checkMove } from '../review';
 import { moveLabel, replay } from '../shogi';
 import { esc, plural, toast } from '../ui';
@@ -33,6 +34,9 @@ export function reviewView(app: App): View {
   let onlyIssues = false;
   let busy: number | undefined;
   let progress = '';
+  let syncing = false;
+  let syncNote = '';
+  let typedUser: string | undefined;
   const notation = () => app.store.settings.notation;
 
   const label = (path: string[], usi: string) => {
@@ -111,7 +115,12 @@ export function reviewView(app: App): View {
           <p class="muted">Each imported game is checked against your repertoire: where you left your preparation, where your opponent surprised you, and which opening moves the engine would correct.</p>
         </div>
       </section>
-      ${!games.length ? `<div class="card"><p>No games yet. <a href="#/explorer?db=mine">Import your KIF or CSA games</a> in the Explorer under My games, then come back here.</p><p class="muted small">Games imported before this update were counted for statistics only. Import them again to review them.</p></div>` : `
+      <div class="card">
+        <label class="small" for="li-user">Import your games from <a href="https://lishogi.org" target="_blank" rel="noopener">lishogi.org</a>. The first import reads your last ${500} games; after that, only new ones.</label>
+        <div class="controls"><input id="li-user" class="input" value="${esc(typedUser ?? app.store.settings.lishogiUser)}" placeholder="lishogi username" autocomplete="off" spellcheck="false"><button class="btn small" data-act="lishogi" ${syncing ? 'disabled' : ''}>${syncing ? 'Importing...' : app.store.settings.lishogiUser ? 'Get new games' : 'Import games'}</button></div>
+        ${syncNote ? `<p class="small muted" id="li-note">${esc(syncNote)}</p>` : app.store.settings.lishogiSynced ? `<p class="small muted">Last imported ${new Date(app.store.settings.lishogiSynced).toLocaleString()}.</p>` : ''}
+      </div>
+      ${!games.length ? `<div class="card"><p>No games yet. Import them from lishogi above, or <a href="#/explorer?db=mine">import your KIF or CSA games</a> in the Explorer under My games.</p><p class="muted small">Games imported before this update were counted for statistics only. Import them again to review them.</p></div>` : `
       <div class="card">
         <label class="small" for="names">Your name in game records (separate several with commas). Shogibook uses it to tell which side you played.</label>
         <div class="controls"><input id="names" class="input" value="${esc(names)}" placeholder="for example: yourname, yourname2"><button class="btn small" data-act="names">Save</button></div>
@@ -207,6 +216,23 @@ export function reviewView(app: App): View {
       return render();
     }
     if (act === 'more') { shown += PAGE; return render(); }
+    if (act === 'lishogi') {
+      const user = el.querySelector<HTMLInputElement>('#li-user')!.value.trim();
+      if (!/^[\w-]{2,30}$/.test(user)) { toast('Enter a lishogi username'); return; }
+      syncing = true;
+      typedUser = user;
+      syncNote = 'Reading games from lishogi...';
+      render();
+      syncLishogi(app, user, n => {
+        const note = el.querySelector('#li-note');
+        if (note) note.textContent = `Read ${n} games...`;
+      }).then(({ added, read }) => {
+        syncNote = `Read ${plural(read, 'game')} from lishogi and added ${plural(added, 'new game')}.`;
+      }).catch((err: Error) => {
+        syncNote = err.message;
+      }).finally(() => { syncing = false; render(); });
+      return;
+    }
     const h = Number(btn.dataset.h);
     if (act === 'unset-me') {
       e.preventDefault();

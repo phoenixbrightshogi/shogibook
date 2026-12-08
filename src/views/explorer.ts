@@ -20,7 +20,7 @@ const checks = new Map<string, EngineCheck>();
 const checkKey = (p: Pos, usi: string) => `${posKey(p)}|${usi}`;
 
 type Source = 'mine' | DbId;
-const SOURCES: Source[] = ['pro', 'engine', 'amateur', 'mine'];
+const SOURCES: Source[] = ['pro', 'engine', 'lishogi', 'amateur', 'mine'];
 const isSource = (s: string | null | undefined): s is Source => !!s && (SOURCES as string[]).includes(s);
 
 export function explorerView(app: App, initialLine: string[], initialSource?: string | null): View {

@@ -46,7 +46,8 @@ function weightedPick<T extends { usi: string }>(pool: T[], pos: Pos): T {
   const counts = new Map(movesAt(pos).map(m => [m.usi, m.n]));
   const pro = new Map(dbMovesAt('pro', pos).map(m => [m.usi, m.share]));
   const eng = new Map(dbMovesAt('engine', pos).map(m => [m.usi, m.share]));
-  const weights = pool.map(e => 1 + (counts.get(e.usi) ?? 0) + 6 * (pro.get(e.usi) ?? 0) + 3 * (eng.get(e.usi) ?? 0));
+  const li = new Map(dbMovesAt('lishogi', pos).map(m => [m.usi, m.share]));
+  const weights = pool.map(e => 1 + (counts.get(e.usi) ?? 0) + 6 * (pro.get(e.usi) ?? 0) + 3 * (eng.get(e.usi) ?? 0) + 6 * (li.get(e.usi) ?? 0));
   let r = Math.random() * weights.reduce((a, b) => a + b, 0);
   for (let i = 0; i < pool.length; i++) {
     r -= weights[i];

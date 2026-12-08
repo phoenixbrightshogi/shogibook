@@ -188,7 +188,7 @@ export function buildView(app: App, side: Side, initialLine: string[]): View {
       </div>`;
     }).join('');
 
-    const cols = (['pro', 'engine', 'amateur'] as DbId[]).filter(dbAvailable).map(id => ({ id, moves: dbMovesAt(id, p) }));
+    const cols = (['pro', 'engine', 'lishogi', 'amateur'] as DbId[]).filter(dbAvailable).map(id => ({ id, moves: dbMovesAt(id, p) }));
     const nAt = (list: ExplorerMove[], usi: string) => list.find(m => m.usi === usi)?.n ?? 0;
     const dbUsis = [...new Set(cols.flatMap(c => c.moves.slice(0, 6).map(m => m.usi)))]
       .sort((a, b) => { for (const c of cols) { const d = nAt(c.moves, b) - nAt(c.moves, a); if (d) return d; } return 0; });
