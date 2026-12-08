@@ -4,11 +4,23 @@ import type { Side } from './board';
 import { play, posKey, startPos, type Pos } from './shogi';
 import { grade, isDue, newSrs, type Srs } from './srs';
 
+export interface EngineCheck {
+  /** Centipawns this move loses compared with the engine's best move. */
+  loss: number;
+  /** The engine's preferred move in USI. */
+  best: string;
+  depth: number;
+  /** When the check ran, epoch ms. */
+  at: number;
+}
+
 export interface Edge {
   usi: string;
   note?: string;
   /** Only present on your own moves: these are the ones you are quizzed on. */
   srs?: Srs;
+  /** Engine review result, only for your own moves. */
+  check?: EngineCheck;
 }
 
 export interface Repertoire {

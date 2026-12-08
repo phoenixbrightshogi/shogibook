@@ -6,6 +6,7 @@ Build your shogi opening repertoire and memorize it with spaced repetition.
 - **Train** with spaced repetition. Shogibook plays the opponent's replies and you play your moves from memory. Moves you miss come back sooner.
 - **Library** of common openings (Yagura, Bishop Exchange, Double Wing Attack, Side Pawn Capture, Static Rook vs Ranging Rook, Fourth File Rook, Third File Rook, Central Rook and Quick Ishida). Add any line to your repertoire with one click.
 - **My games explorer**: import your own KIF or CSA game records (files or a whole folder; UTF-8 or Shift_JIS). Shogibook counts how often each move was played and who won, then shows those numbers in the builder, flags common replies you have no answer for, and plays the opponent's most common replies more often in training. The games and statistics stay on your device in IndexedDB; nothing is uploaded.
+- **Engine**: the YaneuraOu engine (the same engine lishogi uses) runs in your browser. Turn it on in the builder or the explorer to see its top three lines and click one to play it. **Check my moves** in the builder flags repertoire moves that lose ground, and **Check these moves** in the explorer grades the moves played in your imported games (Inaccuracy, Mistake or Blunder, with the engine's preferred move).
 - **Gaps** on the home page show common replies from your games and library replies you have no answer for, and lines that stop after the opponent's move.
 - **Import** KIF game records or USI move lists.
 - **Pieces**: switch between kanji (Ryoko) and Shogibook's international set, which shows how each piece moves.
@@ -39,7 +40,10 @@ node scripts/gen-pieces.mjs       # regenerates piece SVGs and piece CSS
 | `src/coverage.ts` | Gap finder |
 | `src/games.ts` | KIF and CSA game readers |
 | `src/explorer.ts` | Opening statistics from imported games, stored in IndexedDB |
+| `src/engine.ts` | USI wrapper around the YaneuraOu WebAssembly engine |
+| `src/enginePanel.ts`, `src/review.ts` | Live analysis box and move checks |
 | `src/openings-data.ts` | Opening library lines (USI) |
+| `scripts/copy-engine.mjs` | Copies the engine and coi-serviceworker into `public/` before dev and build |
 | `scripts/gen-pieces.mjs` | Draws the international piece set and builds both piece stylesheets |
 
 ### Adding openings
@@ -52,12 +56,16 @@ Add an entry to `src/openings-data.ts` with the moves in USI notation from the s
 2. In the repository, open **Settings > Pages** and set **Source** to **GitHub Actions**.
 3. The workflow in `.github/workflows/deploy.yml` builds and publishes the site on every push to `main`. The site appears at `https://<your-username>.github.io/<repository-name>/`.
 
+The engine needs `SharedArrayBuffer`, which browsers only allow on cross-origin isolated pages. GitHub Pages cannot send the needed headers, so `coi-serviceworker` adds them: the first visit reloads the page once.
+
 ## License and credits
 
 Shogibook is free software under the GNU General Public License v3.0 or later. See [LICENSE](LICENSE).
 
 - Board: [shogiground](https://github.com/WandererXII/shogiground) by WandererXII (GPL-3.0-or-later)
 - Rules and notation: [shogiops](https://github.com/WandererXII/shogiops) by WandererXII, based on chessops by Niklas Fiekas (GPL-3.0-or-later)
+- Engine: [YaneuraOu](https://github.com/yaneurao/YaneuraOu) with the SuishoPetite evaluation, WebAssembly build [@mizarjp/yaneuraou.k-p](https://www.npmjs.com/package/@mizarjp/yaneuraou.k-p) (GPL-3.0)
+- Cross-origin isolation on static hosts: [coi-serviceworker](https://github.com/gzuidhof/coi-serviceworker) by Guido Zuidhof (MIT)
 - Kanji pieces: Ryoko_1Kanji, shipped with shogiground
 - International pieces: drawn for Shogibook in `scripts/gen-pieces.mjs`
 

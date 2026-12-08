@@ -1,5 +1,8 @@
 node_modules/
 dist/
+# Copied from node_modules by scripts/copy-engine.mjs
+public/engine/
+public/coi-serviceworker.min.js
 *.log
 .DS_Store
 .claude/settings.local.json

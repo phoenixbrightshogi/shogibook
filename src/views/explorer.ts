@@ -2,10 +2,20 @@ import { lineParam, sideMark, type App, type View } from '../app';
 import { Board, type Side } from '../board';
 import { addGame, clearExplorer, explorer, gamesAt, movesAt, positionCount, saveExplorer } from '../explorer';
 import { decodeGameFile, parseGameText } from '../games';
-import { moveLabel, replay } from '../shogi';
+import { engine, verdict } from '../engine';
+import { EnginePanel } from '../enginePanel';
+import type { EngineCheck } from '../repertoire';
+import { checkMove } from '../review';
+import { moveLabel, posKey, replay, type Pos } from '../shogi';
 import { esc, icon, plural, toast } from '../ui';
 
 const GAME_FILE = /\.(kif|kifu|csa)$/i;
+const CHECK_MOVETIME = 700;
+const MAX_CHECKS = 8;
+
+/** Engine verdicts on played moves, kept for this browser session. */
+const checks = new Map<string, EngineCheck>();
+const checkKey = (p: Pos, usi: string) => `${posKey(p)}|${usi}`;
 
 export function explorerView(app: App, initialLine: string[]): View {
   const el = document.createElement('div');
@@ -18,8 +28,62 @@ export function explorerView(app: App, initialLine: string[]): View {
   let importing = false;
   let progress = '';
   const notation = () => app.store.settings.notation;
+  let bestUsi: string | undefined;
+  let lastEngineKey: string | undefined;
+  let checking = false;
+  let checkProgress = '';
 
   const board = new Board({ onMove: usi => playMove(usi) });
+  const enginePanel = new EnginePanel({
+    app,
+    onPlay: usi => playMove(usi),
+    onBest: usi => { bestUsi = usi; board.setArrows(arrows()); },
+  });
+
+  function arrows() {
+    const p = positions[ply];
+    const top = movesAt(p).slice(0, 3).map((m, i) => ({ usi: m.usi, brush: i === 0 ? 'alternative1' as const : 'alternative2' as const }));
+    const best = bestUsi && !top.some(a => a.usi === bestUsi) ? [{ usi: bestUsi, brush: 'alternative0' as const }] : [];
+    return [...top, ...best];
+  }
+
+  function checkBadge(p: Pos, usi: string): string {
+    const c = checks.get(checkKey(p, usi));
+    if (!c) return '';
+    const v = verdict(c.loss);
+    if (v === 'good') return '<span class="badge good" title="The engine agrees with this move">Engine OK</span>';
+    const best = esc(moveLabel(p, c.best, notation()));
+    const name = { inaccuracy: 'Inaccuracy', mistake: 'Mistake', blunder: 'Blunder' }[v];
+    return `<span class="badge ${v}" title="Loses about ${c.loss} centipawns. Engine prefers ${best}">${name} · engine: ${best}</span>`;
+  }
+
+  async function runChecks() {
+    const p = positions[ply];
+    const path = line.slice(0, ply);
+    const todo = movesAt(p).slice(0, MAX_CHECKS).filter(m => !checks.has(checkKey(p, m.usi)));
+    checking = true;
+    engine.stop();
+    lastEngineKey = undefined;
+    render();
+    let flagged = 0;
+    for (let i = 0; i < todo.length && checking; i++) {
+      const status = panel.querySelector('.check-status');
+      if (status) status.textContent = `Checking move ${i + 1} of ${todo.length}...`;
+      try {
+        const c = await checkMove(path, todo[i].usi, CHECK_MOVETIME);
+        if (c) { checks.set(checkKey(p, todo[i].usi), c); if (verdict(c.loss) !== 'good') flagged++; }
+      } catch {
+        checkProgress = engine.error || 'The engine stopped.';
+        checking = false;
+        return render();
+      }
+    }
+    const finished = checking;
+    checking = false;
+    if (positions[ply] !== p) return;
+    checkProgress = finished ? (flagged ? `${plural(flagged, 'move')} flagged.` : 'Done.') : 'Stopped.';
+    render();
+  }
   const col = document.createElement('section');
   col.className = 'board-col';
   col.appendChild(board.el);
@@ -27,7 +91,13 @@ export function explorerView(app: App, initialLine: string[]): View {
   panel.className = 'panel';
   el.append(col, panel);
 
+  function stopChecks() {
+    if (checking) { checking = false; engine.stop(); }
+    checkProgress = '';
+  }
+
   function playMove(usi: string) {
+    stopChecks();
     if (line[ply] !== usi) {
       line = [...line.slice(0, ply), usi];
       positions = replay(line);
@@ -37,6 +107,7 @@ export function explorerView(app: App, initialLine: string[]): View {
   }
 
   function goTo(n: number) {
+    stopChecks();
     ply = Math.max(0, Math.min(n, line.length));
     render();
   }
@@ -48,7 +119,7 @@ export function explorerView(app: App, initialLine: string[]): View {
       orientation,
       interactive: true,
       lastUsi: line[ply - 1],
-      arrows: moves.slice(0, 3).map((m, i) => ({ usi: m.usi, brush: i === 0 ? 'alternative1' : 'alternative2' })),
+      arrows: arrows(),
     });
     history.replaceState(null, '', `#/explorer${lineParam(line.slice(0, ply))}`);
     const d = explorer();
@@ -59,7 +130,7 @@ export function explorerView(app: App, initialLine: string[]): View {
       const gw = Math.round((m.g / m.n) * 100);
       return `<div class="row ex-row" data-usi="${m.usi}" role="button" tabindex="0">
         <span class="move">${esc(moveLabel(p, m.usi, notation()))}</span>
-        <span class="meta">${m.n} ${m.n === 1 ? 'game' : 'games'} · ${Math.round(m.share * 100)}%</span>
+        <span class="meta">${m.n} ${m.n === 1 ? 'game' : 'games'} · ${Math.round(m.share * 100)}% ${checkBadge(p, m.usi)}</span>
         <span class="result-bar" title="Sente won ${sw}%, Gote won ${gw}%, other ${100 - sw - gw}%">
           <span class="sw" style="width:${sw}%"></span><span class="gw" style="width:${gw}%"></span>
         </span>
@@ -88,7 +159,14 @@ export function explorerView(app: App, initialLine: string[]): View {
           <h3>Moves played here <span class="muted">${total ? plural(total, 'game') : ''}</span></h3>
           ${rows || '<p class="muted">None of your games reached this position.</p>'}
           ${rows ? '<p class="legend small muted"><span class="key sw"></span>Sente won <span class="key gw"></span>Gote won</p>' : ''}
-        </div>` : `
+          ${rows && !p.isEnd() ? `<div class="controls">
+            ${checking
+              ? '<button class="btn small ghost" data-act="stop-check">Stop</button>'
+              : `<button class="btn small" data-act="check" title="Ask the engine how good each played move is">Check these moves with the engine</button>`}
+            <span class="check-status muted small">${esc(checkProgress)}</span>
+          </div>` : ''}
+        </div>
+        <div class="engine-slot"></div>` : `
         <p class="small">Import your own game records to see which replies come up most often. Shogibook then shows these numbers in the builder and uses them to pick the opponent's moves in training.</p>`}
       <div class="section">
         <h3>Import games</h3>
@@ -103,7 +181,18 @@ export function explorerView(app: App, initialLine: string[]): View {
         </div>
         ${!importing && progress ? `<p class="small ok">${esc(progress)}</p>` : ''}
         <p class="muted small">Files stay on this device. Nothing is uploaded. Handicap games are skipped, and the first ${explorer().depth} moves of each game are counted. Tip: on lishogi you can download each of your games as KIF.</p>
+        <p class="muted small">Opening study: the free Japanese guide <a href="http://www.shogi-chess.net/senpouzukan/" target="_blank" rel="noopener">Senpouzukan</a> (by Chidorigin) has a KIF file behind each diagram. Save the ones you like and drop them here, then use the engine check to spot the lines it shows as mistakes.</p>
       </div>`;
+
+    const slot = panel.querySelector('.engine-slot');
+    if (slot) {
+      slot.replaceWith(enginePanel.el);
+      const key = line.slice(0, ply).join(',');
+      if (!checking && key !== lastEngineKey) {
+        lastEngineKey = key;
+        enginePanel.setPosition(line.slice(0, ply), p);
+      }
+    }
   }
 
   async function importFiles(files: File[]) {
@@ -156,6 +245,9 @@ export function explorerView(app: App, initialLine: string[]): View {
       progress = '';
       return render();
     }
+    const act = t.closest<HTMLElement>('[data-act]')?.dataset.act;
+    if (act === 'check' && !checking) return void runChecks();
+    if (act === 'stop-check') { checking = false; engine.stop(); return; }
     const c = t.closest<HTMLElement>('[data-ply]');
     if (c) return goTo(Number(c.dataset.ply));
     const n = t.closest<HTMLElement>('[data-nav]')?.dataset.nav;
@@ -184,5 +276,13 @@ export function explorerView(app: App, initialLine: string[]): View {
   };
   document.addEventListener('keydown', onKey);
   queueMicrotask(render);
-  return { el, destroy() { document.removeEventListener('keydown', onKey); board.destroy(); } };
+  return {
+    el,
+    destroy() {
+      checking = false;
+      document.removeEventListener('keydown', onKey);
+      enginePanel.destroy();
+      board.destroy();
+    },
+  };
 }

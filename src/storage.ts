@@ -10,6 +10,8 @@ export interface Settings {
   pieces: PieceSet;
   notation: Notation;
   showArrows: boolean;
+  /** Show live engine analysis in the builder and explorer. */
+  engineOn: boolean;
 }
 
 export interface Store {
@@ -26,7 +28,7 @@ export function defaultStore(): Store {
     version: 1,
     sente: emptyRepertoire(),
     gote: emptyRepertoire(),
-    settings: { pieces: 'intl', notation: 'western', showArrows: true },
+    settings: { pieces: 'intl', notation: 'western', showArrows: true, engineOn: false },
   };
 }
 
