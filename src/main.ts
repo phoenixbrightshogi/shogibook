@@ -7,6 +7,7 @@ import './styles/app.css';
 import { parseSide, type App, type Route, type View } from './app';
 import { load, save } from './storage';
 import { toast } from './ui';
+import { loadAllDbs } from './databases';
 import { loadExplorer } from './explorer';
 import { buildView } from './views/build';
 import { explorerView } from './views/explorer';
@@ -24,7 +25,7 @@ root.innerHTML = `
       <a href="#/build/sente" data-nav="build">Build</a>
       <a href="#/train/all" data-nav="train">Train</a>
       <a href="#/library" data-nav="library">Library</a>
-      <a href="#/explorer" data-nav="explorer">My games</a>
+      <a href="#/explorer" data-nav="explorer">Explorer</a>
       <a href="#/settings" data-nav="settings">Settings</a>
     </nav>
     <button class="piece-toggle" title="Switch piece set">Kanji</button>
@@ -86,7 +87,7 @@ function route() {
       view = parts[1] ? openingView(app, parts[1]) : libraryView(app);
       break;
     case 'explorer':
-      view = explorerView(app, lineFrom(params));
+      view = explorerView(app, lineFrom(params), params.get('db'));
       break;
     case 'settings':
       view = settingsView(app);
@@ -104,3 +105,5 @@ function route() {
 app.applySettings();
 window.addEventListener('hashchange', route);
 loadExplorer().finally(route);
+// Built-in pro and engine statistics load in the background.
+loadAllDbs();

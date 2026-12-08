@@ -287,3 +287,16 @@ label.inline input { width: 70px; padding: 6px 8px; }
 .sz-figs { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
 .chip { display: inline-block; min-width: 26px; text-align: center; padding: 2px 6px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); color: var(--text); font-size: 12px; }
 .chip:hover { border-color: var(--accent); text-decoration: none; }
+
+/* Explorer source tabs */
+.tabs { display: flex; gap: 4px; padding: 3px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; margin: 4px 0 10px; }
+.tab { flex: 1; background: none; border: 0; color: var(--muted); padding: 6px 8px; border-radius: 7px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.tab:hover { color: var(--text); }
+.tab.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }
+
+/* Pros and engines table in the builder */
+.db-row, .db-head { display: grid; grid-template-columns: 1fr 64px 64px 30px; align-items: center; gap: 6px; }
+.db-head { padding-top: 0; padding-bottom: 2px; cursor: default; }
+.db-head:hover { background: none; }
+.db-cell { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
+.icon-spacer { width: 30px; }

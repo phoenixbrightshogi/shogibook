@@ -1,6 +1,7 @@
 import { lineParam, sideMark, type App, type View } from '../app';
 import { Board, type Side } from '../board';
-import { addGame, clearExplorer, explorer, gamesAt, movesAt, positionCount, saveExplorer } from '../explorer';
+import { DBS, dbInfo, dbMovesAt, loadAllDbs, type DbId } from '../databases';
+import { addGame, clearExplorer, explorer, movesAt, positionCount, saveExplorer } from '../explorer';
 import { decodeGameFile, parseGameText } from '../games';
 import { engine, verdict } from '../engine';
 import { EnginePanel } from '../enginePanel';
@@ -17,9 +18,20 @@ const MAX_CHECKS = 8;
 const checks = new Map<string, EngineCheck>();
 const checkKey = (p: Pos, usi: string) => `${posKey(p)}|${usi}`;
 
-export function explorerView(app: App, initialLine: string[]): View {
+type Source = 'mine' | DbId;
+const SOURCES: Source[] = ['pro', 'engine', 'mine'];
+const isSource = (s: string | null | undefined): s is Source => !!s && (SOURCES as string[]).includes(s);
+
+export function explorerView(app: App, initialLine: string[], initialSource?: string | null): View {
   const el = document.createElement('div');
   el.className = 'layout';
+  let source: Source = isSource(initialSource) ? initialSource : explorer().games ? 'mine' : 'pro';
+  const movesHere = (p: Pos) => (source === 'mine' ? movesAt(p) : dbMovesAt(source, p));
+  loadAllDbs().then(() => {
+    // Without a chosen source, fall back to engine games if the pro file is missing.
+    if (!isSource(initialSource) && source === 'pro' && dbInfo('pro') === null && dbInfo('engine')) source = 'engine';
+    if (el.isConnected) render();
+  });
   let line = initialLine;
   let positions = replay(line);
   line = line.slice(0, positions.length - 1);
@@ -42,7 +54,7 @@ export function explorerView(app: App, initialLine: string[]): View {
 
   function arrows() {
     const p = positions[ply];
-    const top = movesAt(p).slice(0, 3).map((m, i) => ({ usi: m.usi, brush: i === 0 ? 'alternative1' as const : 'alternative2' as const }));
+    const top = movesHere(p).slice(0, 3).map((m, i) => ({ usi: m.usi, brush: i === 0 ? 'alternative1' as const : 'alternative2' as const }));
     const best = bestUsi && !top.some(a => a.usi === bestUsi) ? [{ usi: bestUsi, brush: 'alternative0' as const }] : [];
     return [...top, ...best];
   }
@@ -60,7 +72,7 @@ export function explorerView(app: App, initialLine: string[]): View {
   async function runChecks() {
     const p = positions[ply];
     const path = line.slice(0, ply);
-    const todo = movesAt(p).slice(0, MAX_CHECKS).filter(m => !checks.has(checkKey(p, m.usi)));
+    const todo = movesHere(p).slice(0, MAX_CHECKS).filter(m => !checks.has(checkKey(p, m.usi)));
     checking = true;
     engine.stop();
     lastEngineKey = undefined;
@@ -114,16 +126,30 @@ export function explorerView(app: App, initialLine: string[]): View {
 
   function render() {
     const p = positions[ply];
-    const moves = movesAt(p);
+    const moves = movesHere(p);
     board.set(p, {
       orientation,
       interactive: true,
       lastUsi: line[ply - 1],
       arrows: arrows(),
     });
-    history.replaceState(null, '', `#/explorer${lineParam(line.slice(0, ply))}`);
+    const lp = lineParam(line.slice(0, ply));
+    history.replaceState(null, '', `#/explorer${lp}${lp ? '&' : '?'}db=${source}`);
     const d = explorer();
-    const total = gamesAt(p);
+    const total = moves.reduce((t, m) => t + m.n, 0);
+    const db = source === 'mine' ? undefined : dbInfo(source);
+    const hasData = source === 'mine' ? d.games > 0 : !!db;
+    const tabs = SOURCES.map(s => {
+      const label = s === 'mine' ? 'My games' : DBS[s].name;
+      return `<button class="tab${s === source ? ' on' : ''}" data-source="${s}">${label}</button>`;
+    }).join('');
+    const headCount = source === 'mine'
+      ? `${plural(d.games, 'game')} · ${plural(positionCount(), 'position')}`
+      : db ? `${plural(db.games, 'game')} · updated ${esc(db.built)}` : db === null ? 'Coming soon' : 'Loading...';
+    const emptyHere = source === 'mine' ? 'None of your games reached this position.' : `No ${DBS[source].name.toLowerCase()} reached this position often enough to count.`;
+    const intro = source === 'mine'
+      ? '<p class="small">Import your own game records to see which replies come up most often. Shogibook then shows these numbers in the builder and uses them to pick the opponent\'s moves in training.</p>'
+      : db === null ? `<p class="small">The ${DBS[source].name.toLowerCase()} statistics are not available yet. Check back soon.</p>` : '<p class="muted small">Loading...</p>';
 
     const rows = moves.map(m => {
       const sw = Math.round((m.s / m.n) * 100);
@@ -142,10 +168,12 @@ export function explorerView(app: App, initialLine: string[]): View {
 
     panel.innerHTML = `
       <div class="panel-head">
-        <h2>My games explorer</h2>
-        <span class="muted small">${plural(d.games, 'game')} · ${plural(positionCount(), 'position')}</span>
+        <h2>Explorer</h2>
+        <span class="muted small">${headCount}</span>
       </div>
-      ${d.games ? `
+      <div class="tabs">${tabs}</div>
+      ${source !== 'mine' ? `<p class="muted small">${esc(DBS[source].about)} Only positions reached in at least ${db?.minGames ?? 3} games are included.</p>` : ''}
+      ${hasData ? `
         <div class="crumbs">${crumbs || '<span class="muted">Starting position</span>'}</div>
         <div class="controls">
           <button class="icon-btn" data-nav="first" title="Start position" aria-label="Start position">${icon('first')}</button>
@@ -157,7 +185,7 @@ export function explorerView(app: App, initialLine: string[]): View {
         </div>
         <div class="section">
           <h3>Moves played here <span class="muted">${total ? plural(total, 'game') : ''}</span></h3>
-          ${rows || '<p class="muted">None of your games reached this position.</p>'}
+          ${rows || `<p class="muted">${emptyHere}</p>`}
           ${rows ? '<p class="legend small muted"><span class="key sw"></span>Sente won <span class="key gw"></span>Gote won</p>' : ''}
           ${rows && !p.isEnd() ? `<div class="controls">
             ${checking
@@ -166,9 +194,8 @@ export function explorerView(app: App, initialLine: string[]): View {
             <span class="check-status muted small">${esc(checkProgress)}</span>
           </div>` : ''}
         </div>
-        <div class="engine-slot"></div>` : `
-        <p class="small">Import your own game records to see which replies come up most often. Shogibook then shows these numbers in the builder and uses them to pick the opponent's moves in training.</p>`}
-      <div class="section">
+        <div class="engine-slot"></div>` : intro}
+      ${source === 'mine' ? `<div class="section">
         <h3>Import games</h3>
         <label class="dropzone ${importing ? 'busy' : ''}">
           <input type="file" id="ex-files" multiple accept=".kif,.kifu,.csa" hidden>
@@ -181,8 +208,7 @@ export function explorerView(app: App, initialLine: string[]): View {
         </div>
         ${!importing && progress ? `<p class="small ok">${esc(progress)}</p>` : ''}
         <p class="muted small">Files stay on this device. Nothing is uploaded. Handicap games are skipped, and the first ${explorer().depth} moves of each game are counted. Tip: on lishogi you can download each of your games as KIF.</p>
-        <p class="muted small">Opening study: the free Japanese guide <a href="http://www.shogi-chess.net/senpouzukan/" target="_blank" rel="noopener">Senpouzukan</a> (by Chidorigin) has a KIF file behind each diagram. Save the ones you like and drop them here, then use the engine check to spot the lines it shows as mistakes.</p>
-      </div>`;
+      </div>` : ''}`;
 
     const slot = panel.querySelector('.engine-slot');
     if (slot) {
@@ -245,6 +271,8 @@ export function explorerView(app: App, initialLine: string[]): View {
       progress = '';
       return render();
     }
+    const src = t.closest<HTMLElement>('[data-source]')?.dataset.source;
+    if (isSource(src) && src !== source) { stopChecks(); source = src; return render(); }
     const act = t.closest<HTMLElement>('[data-act]')?.dataset.act;
     if (act === 'check' && !checking) return void runChecks();
     if (act === 'stop-check') { checking = false; engine.stop(); return; }
@@ -265,7 +293,7 @@ export function explorerView(app: App, initialLine: string[]): View {
 
   function forward() {
     if (ply < line.length) return goTo(ply + 1);
-    const top = movesAt(positions[ply])[0];
+    const top = movesHere(positions[ply])[0];
     if (top) playMove(top.usi);
   }
 

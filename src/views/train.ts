@@ -1,5 +1,6 @@
 import { sideMark, sideName, type App, type View } from '../app';
 import { Board, type Side } from '../board';
+import { dbMovesAt } from '../databases';
 import { movesAt } from '../explorer';
 import { edgesAt, gradeMove, isMine, walk, type Repertoire } from '../repertoire';
 import { moveLabel, play, posKey, replay, type Pos } from '../shogi';
@@ -39,10 +40,12 @@ function extend(rep: Repertoire, side: Side, moves: string[], wantDue: boolean, 
   return out;
 }
 
-/** Picks an opponent reply, favoring the ones played most often in the user's games. */
+/** Picks an opponent reply, favoring the ones played most often in the user's games, then by pros and engines. */
 function weightedPick<T extends { usi: string }>(pool: T[], pos: Pos): T {
   const counts = new Map(movesAt(pos).map(m => [m.usi, m.n]));
-  const weights = pool.map(e => (counts.get(e.usi) ?? 0) + 1);
+  const pro = new Map(dbMovesAt('pro', pos).map(m => [m.usi, m.share]));
+  const eng = new Map(dbMovesAt('engine', pos).map(m => [m.usi, m.share]));
+  const weights = pool.map(e => 1 + (counts.get(e.usi) ?? 0) + 6 * (pro.get(e.usi) ?? 0) + 3 * (eng.get(e.usi) ?? 0));
   let r = Math.random() * weights.reduce((a, b) => a + b, 0);
   for (let i = 0; i < pool.length; i++) {
     r -= weights[i];

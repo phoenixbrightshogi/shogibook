@@ -1,5 +1,6 @@
 import { lineParam, sideMark, sideName, type App, type View } from '../app';
 import { Board, type Arrow, type Side } from '../board';
+import { dbMovesAt, loadAllDbs } from '../databases';
 import { movesAt } from '../explorer';
 import { bookIndex } from '../library';
 import { engine, verdict } from '../engine';
@@ -33,6 +34,7 @@ export function buildView(app: App, side: Side, initialLine: string[]): View {
   el.append(boardCol, panel);
 
   const pos = (): Pos => positions[ply];
+  loadAllDbs().then(() => { if (el.isConnected) render(); });
   let bestUsi: string | undefined;
   let lastEngineKey: string | undefined;
   let reviewing = false;
@@ -186,7 +188,30 @@ export function buildView(app: App, side: Side, initialLine: string[]): View {
       </div>`;
     }).join('');
 
-    const bookRows = book.map(b => `<div class="row book" data-usi="${b.usi}" role="button" tabindex="0">
+    const pro = dbMovesAt('pro', p);
+    const eng = dbMovesAt('engine', p);
+    const dbUsis = [...new Set([...pro.slice(0, 6), ...eng.slice(0, 6)].map(m => m.usi))]
+      .sort((a, b) => (pro.find(m => m.usi === b)?.n ?? 0) - (pro.find(m => m.usi === a)?.n ?? 0)
+        || (eng.find(m => m.usi === b)?.n ?? 0) - (eng.find(m => m.usi === a)?.n ?? 0));
+    const dbCell = (list: typeof pro, usi: string) => {
+      const m = list.find(x => x.usi === usi);
+      return m ? `<span class="db-cell" title="${plural(m.n, 'game')}">${Math.round(m.share * 100)}%</span>` : '<span class="db-cell muted">-</span>';
+    };
+    const dbRows = dbUsis.map(usi => {
+      const inRep = edges.some(e => e.usi === usi);
+      return `<div class="row db-row" data-usi="${usi}" role="button" tabindex="0">
+        <span class="move">${esc(moveLabel(p, usi, notation()))}${inRep ? ' <span class="badge good">In repertoire</span>' : ''}</span>
+        ${dbCell(pro, usi)}${dbCell(eng, usi)}
+        ${inRep ? '<span class="icon-spacer"></span>' : `<button class="icon-btn" data-add="${usi}" title="Add to repertoire" aria-label="Add">${icon('plus')}</button>`}
+      </div>`;
+    }).join('');
+    const dbSection = dbRows ? `<div class="section">
+        <h3>Pros and engines <a class="small" href="#/explorer${lineParam(line.slice(0, ply))}${ply ? '&' : '?'}db=pro">Explore</a></h3>
+        <div class="row db-head muted small"><span class="move">Move</span><span class="db-cell" title="${plural(pro.reduce((t, m) => t + m.n, 0), 'pro game')}">Pros</span><span class="db-cell" title="${plural(eng.reduce((t, m) => t + m.n, 0), 'engine game')}">Engines</span><span class="icon-spacer"></span></div>
+        ${dbRows}
+      </div>` : '';
+
+    const bookRows = book.slice(0, 8).map(b => `<div class="row book" data-usi="${b.usi}" role="button" tabindex="0">
         <span class="move">${esc(moveLabel(p, b.usi, notation()))}</span>
         <span class="meta" title="${esc(b.openings.map(o => o.name).join(', '))}">${esc(b.openings.slice(0, 2).map(o => o.name).join(', '))}${b.openings.length > 2 ? ` +${b.openings.length - 2} more` : ''} ${share(b.usi)}</span>
         <button class="icon-btn" data-add="${b.usi}" title="Add to repertoire" aria-label="Add">${icon('plus')}</button>
@@ -216,6 +241,7 @@ export function buildView(app: App, side: Side, initialLine: string[]): View {
         <h3><span class="turn-dot ${mine ? 'mine' : 'theirs'}"></span>${heading}</h3>
         ${rows || `<p class="muted">${empty}</p>`}
       </div>
+      ${dbSection}
       <div class="engine-slot"></div>
       ${book.length ? `<div class="section"><h3>Book moves</h3>${bookRows}</div>` : ''}
       ${fromGames.length ? `<div class="section"><h3>From your games <span class="muted">${plural(playedTotal, 'game')}</span></h3>${fromGames.map(m => `<div class="row book" data-usi="${m.usi}" role="button" tabindex="0">
