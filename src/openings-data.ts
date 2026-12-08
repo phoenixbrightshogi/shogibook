@@ -3,7 +3,7 @@
 // not a complete reference. Moves are in USI notation from the start position.
 // Keep this file free of imports so scripts/check-openings.mjs can load it.
 
-export type Category = 'Double Static Rook' | 'Static Rook vs Ranging Rook' | 'Ranging Rook (Sente)';
+export type Category = 'Double Static Rook' | 'Static Rook vs Ranging Rook' | 'Ranging Rook (Sente)' | 'Senpouzukan';
 
 export interface Opening {
   id: string;
@@ -12,6 +12,10 @@ export interface Opening {
   category: Category;
   summary: string;
   moves: string;
+  /** Link to the original source, for lines imported from other sites. */
+  source?: string;
+  /** Sub-group within the category. */
+  group?: string;
 }
 
 export const OPENINGS: Opening[] = [

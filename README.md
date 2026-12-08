@@ -4,7 +4,7 @@ Build your shogi opening repertoire and memorize it with spaced repetition.
 
 - **Build** a repertoire for Sente and for Gote by playing moves on the board. Transpositions merge automatically, and each move can have a note.
 - **Train** with spaced repetition. Shogibook plays the opponent's replies and you play your moves from memory. Moves you miss come back sooner.
-- **Library** of common openings (Yagura, Bishop Exchange, Double Wing Attack, Side Pawn Capture, Static Rook vs Ranging Rook, Fourth File Rook, Third File Rook, Central Rook and Quick Ishida). Add any line to your repertoire with one click.
+- **Library** of common openings (Yagura, Bishop Exchange, Double Wing Attack, Side Pawn Capture, Static Rook vs Ranging Rook, Fourth File Rook, Third File Rook, Central Rook and Quick Ishida). Add any line to your repertoire with one click. The library also holds the opening lines from [Senpouzukan](http://www.shogi-chess.net/senpouzukan/), grouped by chapter, and those moves appear as book moves in the builder.
 - **My games explorer**: import your own KIF or CSA game records (files or a whole folder; UTF-8 or Shift_JIS). Shogibook counts how often each move was played and who won, then shows those numbers in the builder, flags common replies you have no answer for, and plays the opponent's most common replies more often in training. The games and statistics stay on your device in IndexedDB; nothing is uploaded.
 - **Engine**: the YaneuraOu engine (the same engine lishogi uses) runs in your browser. Turn it on in the builder or the explorer to see its top three lines and click one to play it. **Check my moves** in the builder flags repertoire moves that lose ground, and **Check these moves** in the explorer grades the moves played in your imported games (Inaccuracy, Mistake or Blunder, with the engine's preferred move).
 - **Gaps** on the home page show common replies from your games and library replies you have no answer for, and lines that stop after the opponent's move.
@@ -68,5 +68,7 @@ Shogibook is free software under the GNU General Public License v3.0 or later. S
 - Cross-origin isolation on static hosts: [coi-serviceworker](https://github.com/gzuidhof/coi-serviceworker) by Guido Zuidhof (MIT)
 - Kanji pieces: Ryoko_1Kanji, shipped with shogiground
 - International pieces: drawn for Shogibook in `scripts/gen-pieces.mjs`
+
+Senpouzukan lines: the moves (only) come from [Senpouzukan](http://www.shogi-chess.net/senpouzukan/) by Chidorigin (千鳥銀), imported with `node scripts/import-senpouzukan.mjs`. Game records are not protected by copyright in Japan (Osaka District Court, January 2024). The commentary text is the author's and is not copied; each line links to its chapter.
 
 Opening lines in the library were written for Shogibook from widely known opening theory. They are a starting point, not a complete reference.

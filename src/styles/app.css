@@ -275,3 +275,15 @@ label.inline input { width: 70px; padding: 6px 8px; }
   .page { padding: 20px 16px 40px; }
   h1 { font-size: 24px; }
 }
+
+/* Senpouzukan section in the library */
+.sz-groups { display: grid; gap: 8px; margin-bottom: 32px; }
+.sz-group { padding: 0; }
+.sz-group summary { cursor: pointer; padding: 12px 16px; list-style-position: inside; }
+.sz-group[open] summary { border-bottom: 1px solid var(--line); }
+.sz-chapter { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 16px; border-bottom: 1px solid var(--line); }
+.sz-chapter:last-child { border-bottom: 0; }
+.sz-title { color: var(--text); font-size: 14px; }
+.sz-figs { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.chip { display: inline-block; min-width: 26px; text-align: center; padding: 2px 6px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); color: var(--text); font-size: 12px; }
+.chip:hover { border-color: var(--accent); text-decoration: none; }

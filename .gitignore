@@ -6,3 +6,4 @@ public/coi-serviceworker.min.js
 *.log
 .DS_Store
 .claude/settings.local.json
+scripts/.cache/
