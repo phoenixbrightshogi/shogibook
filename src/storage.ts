@@ -3,6 +3,7 @@
 import type { Side } from './board';
 import { emptyRepertoire, type Repertoire } from './repertoire';
 import type { Notation } from './shogi';
+import type { Srs } from './srs';
 
 export type PieceSet = 'intl' | 'kanji';
 
@@ -12,6 +13,8 @@ export interface Settings {
   showArrows: boolean;
   /** Show live engine analysis in the builder and explorer. */
   engineOn: boolean;
+  /** The user's names in game records, comma separated, for game review. */
+  playerNames: string;
 }
 
 export interface Store {
@@ -19,6 +22,8 @@ export interface Store {
   sente: Repertoire;
   gote: Repertoire;
   settings: Settings;
+  /** Castle trainer cards, keyed "castleId:side". */
+  castles: Record<string, Srs>;
 }
 
 const KEY = 'shogibook:v1';
@@ -28,7 +33,8 @@ export function defaultStore(): Store {
     version: 1,
     sente: emptyRepertoire(),
     gote: emptyRepertoire(),
-    settings: { pieces: 'intl', notation: 'western', showArrows: true, engineOn: false },
+    settings: { pieces: 'intl', notation: 'western', showArrows: true, engineOn: false, playerNames: '' },
+    castles: {},
   };
 }
 
@@ -42,6 +48,7 @@ function normalize(raw: unknown): Store {
     sente: r.sente?.positions ? r.sente : base.sente,
     gote: r.gote?.positions ? r.gote : base.gote,
     settings: { ...base.settings, ...(r.settings ?? {}) },
+    castles: r.castles && typeof r.castles === 'object' ? r.castles : {},
   };
 }
 

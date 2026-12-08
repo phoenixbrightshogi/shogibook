@@ -1,26 +1,10 @@
 import { sideMark, type App, type View } from '../app';
 import { Board, type Side } from '../board';
-import { OPENINGS, SENPOU, openingById, openingMoves, type Opening } from '../library';
+import { GROUP_EN, OPENINGS, SENPOU, TRAPS, openingById, openingMoves, type Opening } from '../library';
 import { SENPOU_GROUPS, SENPOU_URL } from '../senpouzukan-data';
 import { addLine } from '../repertoire';
 import { moveLabel, replay } from '../shogi';
 import { esc, plural, toast } from '../ui';
-
-const GROUP_EN: Record<string, string> = {
-  '相掛かり／縦歩取り／ひねり飛車': 'Double Wing Attack, Vertical Pawn Capture, Twisting Rook',
-  '矢倉戦法': 'Yagura',
-  '角換り': 'Bishop Exchange',
-  '横歩取り戦法': 'Side Pawn Capture',
-  '四間飛車': 'Fourth File Rook',
-  '三間飛車／石田流／鬼殺し': 'Third File Rook, Ishida, Onigoroshi',
-  '向かい飛車': 'Opposing Rook',
-  '中飛車': 'Central Rook',
-  '相振り飛車': 'Double Ranging Rook',
-  '左美濃': 'Left Mino',
-  '藤井システム': 'Fujii System',
-  '居飛車穴熊': 'Static Rook Anaguma',
-  'その他': 'Other',
-};
 
 function addTo(app: App, o: Opening, side: Side) {
   const n = addLine(app.store[side], side, openingMoves(o));
@@ -38,7 +22,7 @@ export function libraryView(app: App): View {
   const el = document.createElement('div');
   el.className = 'page';
   const groups = new Map<string, Opening[]>();
-  for (const o of OPENINGS) groups.set(o.category, [...(groups.get(o.category) ?? []), o]);
+  for (const o of [...OPENINGS, ...TRAPS]) groups.set(o.category, [...(groups.get(o.category) ?? []), o]);
 
   el.innerHTML = `
     <section class="hero slim">
@@ -127,7 +111,7 @@ export function openingView(app: App, id: string): View {
       <div class="panel-head"><a class="btn small ghost" href="#/library">Library</a></div>
       <h2>${esc(o!.name)} <span class="jp">${esc(o!.japanese)}</span></h2>
       <p class="small">${esc(o!.summary)}</p>
-      ${o!.source ? `<p class="small"><a href="${esc(o!.source)}" target="_blank" rel="noopener">Read this chapter on Senpouzukan (Japanese)</a> · <a href="#/build/sente?line=${moves.join(',')}">Open in builder</a></p>` : ''}
+      ${o!.source ? `<p class="small"><a href="${esc(o!.source)}" target="_blank" rel="noopener">Read this on ${esc(o!.sourceName ?? 'the original site')}</a> · <a href="#/build/sente?line=${moves.join(',')}">Open in builder</a></p>` : ''}
       <div class="crumbs">${moves.map((u, i) => `<button class="crumb${i === ply - 1 ? ' on' : ''}${i >= ply ? ' ahead' : ''}" data-ply="${i + 1}"><span class="num">${i + 1}</span>${sideMark(positions[i].turn)}${esc(moveLabel(positions[i], u, notation))}</button>`).join('')}</div>
       <div class="controls">
         <button class="btn small ghost" data-nav="first">Start</button>

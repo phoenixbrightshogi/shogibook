@@ -300,3 +300,22 @@ label.inline input { width: 70px; padding: 6px 8px; }
 .db-head:hover { background: none; }
 .db-cell { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
 .icon-spacer { width: 30px; }
+
+/* Opening name strip (builder, explorer, training) */
+.opening-name { font-weight: 700; font-size: 15px; padding: 8px 12px; margin: 6px 0; background: var(--panel-2); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; }
+
+/* Castle trainer */
+.castle-diagram { display: grid; grid-template-columns: repeat(9, 1fr); gap: 2px; max-width: 280px; margin: 8px 0; padding: 4px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; }
+.cd-sq { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; border-radius: 4px; background: rgba(255, 255, 255, 0.03); color: var(--muted); }
+.cd-sq.has { background: rgba(224, 168, 74, 0.18); color: var(--text); }
+.cd-sq.done { background: rgba(96, 186, 120, 0.35); }
+.castle-row.on { background: var(--panel-2); }
+.due { color: var(--accent); font-weight: 600; }
+
+/* Game review */
+.review-stats { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); margin-bottom: 16px; }
+.review-list { display: grid; gap: 10px; margin-top: 12px; }
+.review-row p { margin: 8px 0; }
+.review-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: baseline; }
+.badge { background: var(--panel-2); color: var(--muted); }
+.input { flex: 1; min-width: 200px; background: var(--bg-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; }

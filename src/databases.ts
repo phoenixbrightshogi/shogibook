@@ -4,7 +4,7 @@
 import type { ExplorerMove } from './explorer';
 import { posKey, type Pos } from './shogi';
 
-export type DbId = 'pro' | 'engine';
+export type DbId = 'pro' | 'engine' | 'amateur';
 
 export const DBS: Record<DbId, { name: string; short: string; about: string }> = {
   pro: {
@@ -17,7 +17,17 @@ export const DBS: Record<DbId, { name: string; short: string; about: string }> =
     short: 'Engines',
     about: 'Games between strong shogi engines on Floodgate (both rated 3800 or more) over the past six months.',
   },
+  amateur: {
+    name: 'Amateur games',
+    short: 'Amateurs',
+    about: 'Public games between amateur players.',
+  },
 };
+
+/** Optional databases only appear once their file has been published. */
+export function dbAvailable(id: DbId): boolean {
+  return id !== 'amateur' || !!loaded.get(id);
+}
 
 interface DbFile {
   source: string;

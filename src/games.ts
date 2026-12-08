@@ -11,6 +11,15 @@ export type Winner = 'sente' | 'gote' | 'draw' | undefined;
 export interface ParsedGame {
   moves: string[];
   winner: Winner;
+  /** Player names and start date from the header, when present. */
+  sente?: string;
+  gote?: string;
+  date?: string;
+}
+
+function kifHeader(text: string, key: string): string | undefined {
+  const v = text.match(new RegExp(`^${key}[：:]\\s*(.*)$`, 'm'))?.[1]?.trim();
+  return v || undefined;
 }
 
 export interface ParseOutcome {
@@ -91,7 +100,13 @@ function parseKifGame(text: string): ParsedGame | undefined {
   }
   const summary = text.match(/まで\d+手で(先手|後手|下手|上手)の(勝ち|反則勝ち)/);
   if (summary) winner = summary[1] === '先手' || summary[1] === '下手' ? 'sente' : 'gote';
-  return moves.length ? { moves, winner } : undefined;
+  if (!moves.length) return undefined;
+  return {
+    moves, winner,
+    sente: kifHeader(text, '先手') ?? kifHeader(text, '下手'),
+    gote: kifHeader(text, '後手') ?? kifHeader(text, '上手'),
+    date: kifHeader(text, '開始日時')?.replace(/\//g, '-').slice(0, 10),
+  };
 }
 
 // ---------- CSA ----------
@@ -130,7 +145,9 @@ function parseCsaText(text: string): ParseOutcome {
         break;
       }
     }
-    if (moves.length && !(broken && moves.length < 2)) out.games.push({ moves, winner: broken ? undefined : winner });
+    const name = (sign: string) => chunk.match(new RegExp(`^N\\${sign}(.+)$`, 'm'))?.[1]?.trim() || undefined;
+    const date = chunk.match(/^\$START_TIME:(\S+)/m)?.[1]?.replace(/\//g, '-').slice(0, 10);
+    if (moves.length && !(broken && moves.length < 2)) out.games.push({ moves, winner: broken ? undefined : winner, sente: name('+'), gote: name('-'), date });
     else out.failed++;
   }
   if (!out.games.length && !out.skipped && !out.failed) out.failed = 1;

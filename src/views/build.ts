@@ -1,8 +1,8 @@
 import { lineParam, sideMark, sideName, type App, type View } from '../app';
 import { Board, type Arrow, type Side } from '../board';
-import { dbMovesAt, loadAllDbs } from '../databases';
-import { movesAt } from '../explorer';
-import { bookIndex } from '../library';
+import { DBS, dbAvailable, dbMovesAt, loadAllDbs, type DbId } from '../databases';
+import { movesAt, type ExplorerMove } from '../explorer';
+import { bookIndex, openingStrip } from '../library';
 import { engine, verdict } from '../engine';
 import { EnginePanel } from '../enginePanel';
 import { addMove, edgesAt, isMine, removeMove, setNote, subtreeSize, type Edge } from '../repertoire';
@@ -188,26 +188,26 @@ export function buildView(app: App, side: Side, initialLine: string[]): View {
       </div>`;
     }).join('');
 
-    const pro = dbMovesAt('pro', p);
-    const eng = dbMovesAt('engine', p);
-    const dbUsis = [...new Set([...pro.slice(0, 6), ...eng.slice(0, 6)].map(m => m.usi))]
-      .sort((a, b) => (pro.find(m => m.usi === b)?.n ?? 0) - (pro.find(m => m.usi === a)?.n ?? 0)
-        || (eng.find(m => m.usi === b)?.n ?? 0) - (eng.find(m => m.usi === a)?.n ?? 0));
-    const dbCell = (list: typeof pro, usi: string) => {
+    const cols = (['pro', 'engine', 'amateur'] as DbId[]).filter(dbAvailable).map(id => ({ id, moves: dbMovesAt(id, p) }));
+    const nAt = (list: ExplorerMove[], usi: string) => list.find(m => m.usi === usi)?.n ?? 0;
+    const dbUsis = [...new Set(cols.flatMap(c => c.moves.slice(0, 6).map(m => m.usi)))]
+      .sort((a, b) => { for (const c of cols) { const d = nAt(c.moves, b) - nAt(c.moves, a); if (d) return d; } return 0; });
+    const dbCell = (list: ExplorerMove[], usi: string) => {
       const m = list.find(x => x.usi === usi);
       return m ? `<span class="db-cell" title="${plural(m.n, 'game')}">${Math.round(m.share * 100)}%</span>` : '<span class="db-cell muted">-</span>';
     };
+    const grid = `grid-template-columns: 1fr ${cols.map(() => '64px').join(' ')} 30px`;
     const dbRows = dbUsis.map(usi => {
       const inRep = edges.some(e => e.usi === usi);
-      return `<div class="row db-row" data-usi="${usi}" role="button" tabindex="0">
+      return `<div class="row db-row" style="${grid}" data-usi="${usi}" role="button" tabindex="0">
         <span class="move">${esc(moveLabel(p, usi, notation()))}${inRep ? ' <span class="badge good">In repertoire</span>' : ''}</span>
-        ${dbCell(pro, usi)}${dbCell(eng, usi)}
+        ${cols.map(c => dbCell(c.moves, usi)).join('')}
         ${inRep ? '<span class="icon-spacer"></span>' : `<button class="icon-btn" data-add="${usi}" title="Add to repertoire" aria-label="Add">${icon('plus')}</button>`}
       </div>`;
     }).join('');
     const dbSection = dbRows ? `<div class="section">
-        <h3>Pros and engines <a class="small" href="#/explorer${lineParam(line.slice(0, ply))}${ply ? '&' : '?'}db=pro">Explore</a></h3>
-        <div class="row db-head muted small"><span class="move">Move</span><span class="db-cell" title="${plural(pro.reduce((t, m) => t + m.n, 0), 'pro game')}">Pros</span><span class="db-cell" title="${plural(eng.reduce((t, m) => t + m.n, 0), 'engine game')}">Engines</span><span class="icon-spacer"></span></div>
+        <h3>Common replies <a class="small" href="#/explorer${lineParam(line.slice(0, ply))}${ply ? '&' : '?'}db=pro">Explore</a></h3>
+        <div class="row db-head muted small" style="${grid}"><span class="move">Move</span>${cols.map(c => `<span class="db-cell" title="${plural(c.moves.reduce((t, m) => t + m.n, 0), 'game')} here">${DBS[c.id].short}</span>`).join('')}<span class="icon-spacer"></span></div>
         ${dbRows}
       </div>` : '';
 
@@ -230,6 +230,7 @@ export function buildView(app: App, side: Side, initialLine: string[]): View {
         </div>
         <a class="btn small ghost" href="#/train/${side}">Train ${sideName(side)}</a>
       </div>
+      ${openingStrip(line.slice(0, ply))}
       <div class="crumbs">${crumbs || '<span class="muted">Starting position</span>'}</div>
       <div class="controls">
         <button class="icon-btn" data-nav="first" title="Start position" aria-label="Start position">${icon('first')}</button>
@@ -241,8 +242,8 @@ export function buildView(app: App, side: Side, initialLine: string[]): View {
         <h3><span class="turn-dot ${mine ? 'mine' : 'theirs'}"></span>${heading}</h3>
         ${rows || `<p class="muted">${empty}</p>`}
       </div>
-      ${dbSection}
       <div class="engine-slot"></div>
+      ${dbSection}
       ${book.length ? `<div class="section"><h3>Book moves</h3>${bookRows}</div>` : ''}
       ${fromGames.length ? `<div class="section"><h3>From your games <span class="muted">${plural(playedTotal, 'game')}</span></h3>${fromGames.map(m => `<div class="row book" data-usi="${m.usi}" role="button" tabindex="0">
         <span class="move">${esc(moveLabel(p, m.usi, notation()))}</span>

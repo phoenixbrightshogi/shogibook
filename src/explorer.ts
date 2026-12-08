@@ -19,6 +19,25 @@ export interface ExplorerData {
   /** Simple hashes of imported games, used to skip duplicates. */
   hashes: number[];
   tree: Record<string, Record<string, MoveStat>>;
+  /** The imported games themselves (opening moves only), for game review. */
+  list?: StoredGame[];
+}
+
+export interface StoredGame {
+  /** Hash of the full move list, also used as an id. */
+  h: number;
+  /** The first `depth` moves, in USI. */
+  moves: string[];
+  /** Total number of moves in the game. */
+  length: number;
+  winner: ParsedGame['winner'];
+  sente?: string;
+  gote?: string;
+  date?: string;
+  /** Imported at, in milliseconds. */
+  at: number;
+  /** Which side the user played, when they set it by hand. */
+  me?: 'sente' | 'gote';
 }
 
 export interface ExplorerMove extends MoveStat {
@@ -104,6 +123,10 @@ export function addGame(game: ParsedGame): boolean {
   if (hashSet.has(h)) return false;
   hashSet.add(h);
   data.games++;
+  (data.list ??= []).push({
+    h, moves: game.moves.slice(0, data.depth), length: game.moves.length, winner: game.winner,
+    sente: game.sente, gote: game.gote, date: game.date, at: Date.now(),
+  });
   let pos = startPos();
   for (const usi of game.moves.slice(0, data.depth)) {
     const key = posKey(pos);
@@ -130,6 +153,16 @@ export function movesAt(pos: Pos): ExplorerMove[] {
 
 export function gamesAt(pos: Pos): number {
   return movesAt(pos).reduce((t, m) => t + m.n, 0);
+}
+
+/** Imported games, newest first by date (then by import order). */
+export function storedGames(): StoredGame[] {
+  return [...(data.list ?? [])].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '') || b.at - a.at);
+}
+
+export function setGameSide(h: number, me: 'sente' | 'gote' | undefined): void {
+  const g = data.list?.find(x => x.h === h);
+  if (g) g.me = me;
 }
 
 export function positionCount(): number {

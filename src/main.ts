@@ -10,7 +10,9 @@ import { toast } from './ui';
 import { loadAllDbs } from './databases';
 import { loadExplorer } from './explorer';
 import { buildView } from './views/build';
+import { castlesView } from './views/castles';
 import { explorerView } from './views/explorer';
+import { reviewView } from './views/review';
 import { homeView } from './views/home';
 import { libraryView, openingView } from './views/library';
 import { settingsView } from './views/settings';
@@ -24,6 +26,8 @@ root.innerHTML = `
       <a href="#/" data-nav="home">Home</a>
       <a href="#/build/sente" data-nav="build">Build</a>
       <a href="#/train/all" data-nav="train">Train</a>
+      <a href="#/castles" data-nav="castles">Castles</a>
+      <a href="#/review" data-nav="review">Review</a>
       <a href="#/library" data-nav="library">Library</a>
       <a href="#/explorer" data-nav="explorer">Explorer</a>
       <a href="#/settings" data-nav="settings">Settings</a>
@@ -85,6 +89,12 @@ function route() {
     }
     case 'library':
       view = parts[1] ? openingView(app, parts[1]) : libraryView(app);
+      break;
+    case 'castles':
+      view = castlesView(app, parseSide(params.get('side') ?? undefined) ?? 'sente', params.get('c') ?? undefined);
+      break;
+    case 'review':
+      view = reviewView(app);
       break;
     case 'explorer':
       view = explorerView(app, lineFrom(params), params.get('db'));

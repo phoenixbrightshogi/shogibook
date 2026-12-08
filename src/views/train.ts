@@ -1,6 +1,7 @@
 import { sideMark, sideName, type App, type View } from '../app';
 import { Board, type Side } from '../board';
 import { dbMovesAt } from '../databases';
+import { openingStrip } from '../library';
 import { movesAt } from '../explorer';
 import { edgesAt, gradeMove, isMine, walk, type Repertoire } from '../repertoire';
 import { moveLabel, play, posKey, replay, type Pos } from '../shogi';
@@ -227,6 +228,7 @@ export function trainView(app: App, sides: Side[], practice: boolean): View {
       <div class="panel-head"><h2>${esc(title)}</h2><a class="btn small ghost" href="#/">End</a></div>
       <div class="progress" aria-label="Progress"><div style="width:${pct}%"></div></div>
       <p class="muted small">Line ${li + 1} of ${lines.length} · ${correct} correct · ${wrong} missed</p>
+      ${openingStrip(line.moves.slice(0, idx))}
       <div class="prompt ${interactive ? 'active' : ''}">
         ${interactive ? `<strong>Your move as ${sideName(line.side)}</strong><span>Play the move from your repertoire.</span>` : `<strong>${sideName(p.turn)} is playing...</strong><span>Watch the line.</span>`}
       </div>

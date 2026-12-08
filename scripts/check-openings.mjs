@@ -5,7 +5,9 @@ import { parseUsi } from 'shogiops/util';
 import { OPENINGS } from '../src/openings-data.ts';
 import { SENPOU_LINES } from '../src/senpouzukan-data.ts';
 
-const ALL = [...OPENINGS, ...SENPOU_LINES.map(l => ({ id: `sz-${l.ch}-${l.fig}`, moves: l.moves }))];
+import { TRAP_LINES } from '../src/studies-data.ts';
+
+const ALL = [...OPENINGS, ...TRAP_LINES, ...SENPOU_LINES.map(l => ({ id: `sz-${l.ch}-${l.fig}`, moves: l.moves }))];
 let failed = 0;
 const ids = new Set();
 for (const o of ALL) {
@@ -23,5 +25,5 @@ for (const o of ALL) {
     pos = pos.play(md);
   }
 }
-console.log(failed ? `${failed} problem(s) found.` : `All ${OPENINGS.length} openings and ${SENPOU_LINES.length} Senpouzukan lines are legal.`);
+console.log(failed ? `${failed} problem(s) found.` : `All ${OPENINGS.length} openings, ${TRAP_LINES.length} trap lines and ${SENPOU_LINES.length} Senpouzukan lines are legal.`);
 process.exit(failed ? 1 : 0);

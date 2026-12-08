@@ -13,8 +13,11 @@ import { dropUsi, type Pos } from './shogi';
 export type Side = 'sente' | 'gote';
 
 export interface Arrow {
+  /** A USI move for an arrow, or a single square such as "7h" for a circle. */
   usi: string;
   brush: 'primary' | 'alternative0' | 'alternative1' | 'alternative2';
+  /** For a square: a faint piece drawn on it, such as a castle target. */
+  piece?: { role: Role; color: Side };
 }
 
 export interface BoardOptions {
@@ -108,6 +111,11 @@ export class Board {
   private shapes(pos: Pos, arrows: Arrow[]): DrawShape[] {
     const out: DrawShape[] = [];
     for (const a of arrows) {
+      if (/^[1-9][a-i]$/.test(a.usi)) {
+        const key = a.usi as Key;
+        out.push({ orig: key, dest: key, brush: a.brush, ...(a.piece ? { piece: { role: a.piece.role, color: a.piece.color, scale: 0.8 } } : {}) });
+        continue;
+      }
       const md = parseUsi(a.usi);
       if (!md) continue;
       const [orig, dest] = usiToSquareNames(a.usi) as Key[];

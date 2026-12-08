@@ -1,12 +1,13 @@
 import { lineParam, sideMark, type App, type View } from '../app';
 import { Board, type Side } from '../board';
-import { DBS, dbInfo, dbMovesAt, loadAllDbs, type DbId } from '../databases';
+import { DBS, dbAvailable, dbInfo, dbMovesAt, loadAllDbs, type DbId } from '../databases';
 import { addGame, clearExplorer, explorer, movesAt, positionCount, saveExplorer } from '../explorer';
 import { decodeGameFile, parseGameText } from '../games';
 import { engine, verdict } from '../engine';
 import { EnginePanel } from '../enginePanel';
 import type { EngineCheck } from '../repertoire';
 import { checkMove } from '../review';
+import { openingStrip } from '../library';
 import { moveLabel, posKey, replay, type Pos } from '../shogi';
 import { esc, icon, plural, toast } from '../ui';
 
@@ -19,7 +20,7 @@ const checks = new Map<string, EngineCheck>();
 const checkKey = (p: Pos, usi: string) => `${posKey(p)}|${usi}`;
 
 type Source = 'mine' | DbId;
-const SOURCES: Source[] = ['pro', 'engine', 'mine'];
+const SOURCES: Source[] = ['pro', 'engine', 'amateur', 'mine'];
 const isSource = (s: string | null | undefined): s is Source => !!s && (SOURCES as string[]).includes(s);
 
 export function explorerView(app: App, initialLine: string[], initialSource?: string | null): View {
@@ -139,7 +140,7 @@ export function explorerView(app: App, initialLine: string[], initialSource?: st
     const total = moves.reduce((t, m) => t + m.n, 0);
     const db = source === 'mine' ? undefined : dbInfo(source);
     const hasData = source === 'mine' ? d.games > 0 : !!db;
-    const tabs = SOURCES.map(s => {
+    const tabs = SOURCES.filter(s => s === 'mine' || s === source || dbAvailable(s)).map(s => {
       const label = s === 'mine' ? 'My games' : DBS[s].name;
       return `<button class="tab${s === source ? ' on' : ''}" data-source="${s}">${label}</button>`;
     }).join('');
@@ -174,6 +175,7 @@ export function explorerView(app: App, initialLine: string[], initialSource?: st
       <div class="tabs">${tabs}</div>
       ${source !== 'mine' ? `<p class="muted small">${esc(DBS[source].about)} Only positions reached in at least ${db?.minGames ?? 3} games are included.</p>` : ''}
       ${hasData ? `
+        ${openingStrip(line.slice(0, ply))}
         <div class="crumbs">${crumbs || '<span class="muted">Starting position</span>'}</div>
         <div class="controls">
           <button class="icon-btn" data-nav="first" title="Start position" aria-label="Start position">${icon('first')}</button>
@@ -194,7 +196,8 @@ export function explorerView(app: App, initialLine: string[], initialSource?: st
             <span class="check-status muted small">${esc(checkProgress)}</span>
           </div>` : ''}
         </div>
-        <div class="engine-slot"></div>` : intro}
+` : intro}
+      <div class="engine-slot"></div>
       ${source === 'mine' ? `<div class="section">
         <h3>Import games</h3>
         <label class="dropzone ${importing ? 'busy' : ''}">
