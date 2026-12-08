@@ -1,0 +1,60 @@
+# Shogibook
+
+Build your shogi opening repertoire and memorize it with spaced repetition.
+
+- **Build** a repertoire for Sente and for Gote by playing moves on the board. Transpositions merge automatically, and each move can have a note.
+- **Train** with spaced repetition. Shogibook plays the opponent's replies and you play your moves from memory. Moves you miss come back sooner.
+- **Library** of common openings (Yagura, Bishop Exchange, Double Wing Attack, Side Pawn Capture, Static Rook vs Ranging Rook, Fourth File Rook, Third File Rook, Central Rook and Quick Ishida). Add any line to your repertoire with one click.
+- **Gaps** on the home page show library replies you have no answer for, and lines that stop after the opponent's move.
+- **Import** KIF game records or USI move lists.
+- **Pieces**: switch between kanji (Ryoko) and Shogibook's international set, which shows how each piece moves.
+- **Notation**: Western (P-76) or Japanese (７六歩).
+
+Everything runs in the browser. There is no server and no account: your repertoire is saved in your browser's local storage. Use **Settings > Export backup** to keep a copy or move it to another device.
+
+## Development
+
+Requires Node.js 22 or newer.
+
+```sh
+npm install
+npm run dev        # local dev server at http://localhost:5173
+npm run build      # production build in dist/
+node scripts/check-openings.mjs   # checks every library line is legal
+node scripts/gen-pieces.mjs       # regenerates piece SVGs and piece CSS
+```
+
+### Project layout
+
+| Path | Contents |
+| --- | --- |
+| `src/main.ts` | App shell and hash router |
+| `src/views/` | Home, Build, Train, Library and Settings screens |
+| `src/board.ts` | Board wrapper around shogiground |
+| `src/shogi.ts` | Rules, notation and KIF/USI import helpers around shogiops |
+| `src/repertoire.ts` | Repertoire graph: add, delete, notes, stats |
+| `src/srs.ts` | Spaced repetition scheduling (simplified SM-2) |
+| `src/coverage.ts` | Gap finder |
+| `src/openings-data.ts` | Opening library lines (USI) |
+| `scripts/gen-pieces.mjs` | Draws the international piece set and builds both piece stylesheets |
+
+### Adding openings
+
+Add an entry to `src/openings-data.ts` with the moves in USI notation from the starting position, then run `node scripts/check-openings.mjs` to confirm the line is legal.
+
+## Free hosting on GitHub Pages
+
+1. Create a public GitHub repository and push this project to its `main` branch.
+2. In the repository, open **Settings > Pages** and set **Source** to **GitHub Actions**.
+3. The workflow in `.github/workflows/deploy.yml` builds and publishes the site on every push to `main`. The site appears at `https://<your-username>.github.io/<repository-name>/`.
+
+## License and credits
+
+Shogibook is free software under the GNU General Public License v3.0 or later. See [LICENSE](LICENSE).
+
+- Board: [shogiground](https://github.com/WandererXII/shogiground) by WandererXII (GPL-3.0-or-later)
+- Rules and notation: [shogiops](https://github.com/WandererXII/shogiops) by WandererXII, based on chessops by Niklas Fiekas (GPL-3.0-or-later)
+- Kanji pieces: Ryoko_1Kanji, shipped with shogiground
+- International pieces: drawn for Shogibook in `scripts/gen-pieces.mjs`
+
+Opening lines in the library were written for Shogibook from widely known opening theory. They are a starting point, not a complete reference.

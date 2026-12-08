@@ -1,0 +1,117 @@
+// Generates the two piece sets used by Shogibook:
+//  - kanji: Ryoko_1Kanji SVGs copied from shogiground (GPL-3.0-or-later)
+//  - intl:  Shogibook's own minimal international set, drawn here
+// It also writes one scoped stylesheet per set, derived from shogiground's
+// ryoko.css, so the set can be switched at runtime with a class on <body>.
+// Run with: node scripts/gen-pieces.mjs
+import { mkdirSync, readFileSync, writeFileSync, copyFileSync, readdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const sgAssets = join(root, 'node_modules', 'shogiground', 'assets');
+const outPieces = join(root, 'src', 'assets', 'pieces');
+const outStyles = join(root, 'src', 'styles');
+
+// ---------- International set ----------
+const WOOD = '#f1d7a2';
+const EDGE = '#5a4026';
+const INK = '#2b1d10';
+const PROMO = '#b3261e';
+
+const DIRS = { N: [0, -1], NE: [1, -1], E: [1, 0], SE: [1, 1], S: [0, 1], SW: [-1, 1], W: [-1, 0], NW: [-1, -1] };
+const ALL = { N: 's', NE: 's', E: 's', SE: 's', S: 's', SW: 's', W: 's', NW: 's' };
+const GOLD = { N: 's', NE: 's', NW: 's', E: 's', W: 's', S: 's' };
+
+// Each glyph is drawn centered on (0, 0).
+const G = {
+  crown: c => `<path d="M-10 7 V-5 L-5 0 L0 -7 L5 0 L10 -5 V7 Z" fill="${c}"/>`,
+  tower: c => `<path d="M-7 8 V-8 H-2.5 V-4.5 H2.5 V-8 H7 V8 Z" fill="${c}"/>`,
+  mitre: c => `<path d="M0 -9 C6 -3 6 3 0 9 C-6 3 -6 -3 0 -9 Z" fill="${c}"/>`,
+  gold: c => `<circle r="7.5" fill="${c}"/>`,
+  silver: c => `<path d="M0 -8 L8 0 L0 8 L-8 0 Z" fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round"/>`,
+  knight: c => `<path d="M-6.5 -7 H6.5 M0 -7 V7.5" fill="none" stroke="${c}" stroke-width="2.8" stroke-linecap="round"/>`,
+  lance: c => `<path d="M0 -9 L4.5 -3 H1.5 V9 H-1.5 V-3 H-4.5 Z" fill="${c}"/>`,
+  pawn: c => `<path d="M0 -5.5 L6 5 H-6 Z" fill="${c}" stroke="${c}" stroke-width="1.5" stroke-linejoin="round"/>`,
+};
+
+const PIECES = {
+  GY: { glyph: 'crown', moves: ALL },
+  OU: { glyph: 'crown', moves: ALL },
+  HI: { glyph: 'tower', moves: { N: 'r', E: 'r', S: 'r', W: 'r' } },
+  KA: { glyph: 'mitre', moves: { NE: 'r', SE: 'r', SW: 'r', NW: 'r' } },
+  KI: { glyph: 'gold', moves: GOLD },
+  GI: { glyph: 'silver', moves: { N: 's', NE: 's', NW: 's', SE: 's', SW: 's' } },
+  KE: { glyph: 'knight', moves: {}, knight: true },
+  KY: { glyph: 'lance', moves: { N: 'r' } },
+  FU: { glyph: 'pawn', moves: { N: 's' } },
+  RY: { glyph: 'tower', promo: true, moves: { N: 'r', E: 'r', S: 'r', W: 'r', NE: 's', SE: 's', SW: 's', NW: 's' } },
+  UM: { glyph: 'mitre', promo: true, moves: { NE: 'r', SE: 'r', SW: 'r', NW: 'r', N: 's', E: 's', S: 's', W: 's' } },
+  NG: { glyph: 'silver', promo: true, moves: GOLD },
+  NK: { glyph: 'knight', promo: true, moves: GOLD },
+  NY: { glyph: 'lance', promo: true, moves: GOLD },
+  TO: { glyph: 'pawn', promo: true, moves: GOLD },
+};
+
+const CX = 50, CY = 58;
+const PENTAGON = 'M50 5 L85 21 L93 95 L7 95 L15 21 Z';
+const r = n => Math.round(n * 100) / 100;
+
+function marks(p, color) {
+  let out = '';
+  for (const [dir, kind] of Object.entries(p.moves)) {
+    const [dx, dy] = DIRS[dir];
+    const len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+    if (kind === 's') {
+      out += `<circle cx="${r(CX + ux * 22)}" cy="${r(CY + uy * 22)}" r="2.6" fill="${color}"/>`;
+    } else {
+      out += `<line x1="${r(CX + ux * 17)}" y1="${r(CY + uy * 17)}" x2="${r(CX + ux * 29)}" y2="${r(CY + uy * 29)}" stroke="${color}" stroke-width="2.6" stroke-linecap="round"/>`;
+    }
+  }
+  if (p.knight) {
+    for (const sx of [-1, 1]) {
+      out += `<circle cx="${CX + sx * 11}" cy="${CY - 28}" r="2.8" fill="none" stroke="${color}" stroke-width="2"/>`;
+    }
+  }
+  return out;
+}
+
+function intlSvg(code, gote) {
+  const p = PIECES[code];
+  const color = p.promo ? PROMO : INK;
+  const rot = gote ? ' transform="rotate(180 50 50)"' : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g${rot}>` +
+    `<path d="${PENTAGON}" fill="${WOOD}" stroke="${EDGE}" stroke-width="1.5" stroke-linejoin="round"/>` +
+    marks(p, color) +
+    `<g transform="translate(${CX} ${CY}) scale(1.3)">${G[p.glyph](color)}</g>` +
+    `</g></svg>\n`;
+}
+
+mkdirSync(join(outPieces, 'intl'), { recursive: true });
+for (const code of Object.keys(PIECES)) {
+  writeFileSync(join(outPieces, 'intl', `0${code}.svg`), intlSvg(code, false));
+  writeFileSync(join(outPieces, 'intl', `1${code}.svg`), intlSvg(code, true));
+}
+
+// ---------- Kanji set (copied) ----------
+const kanjiSrc = join(sgAssets, 'images', 'pieces', 'Ryoko_1Kanji');
+mkdirSync(join(outPieces, 'kanji'), { recursive: true });
+for (const f of readdirSync(kanjiSrc)) copyFileSync(join(kanjiSrc, f), join(outPieces, 'kanji', f));
+
+// ---------- Scoped stylesheets ----------
+const ryoko = readFileSync(join(sgAssets, 'styles', 'pieces', 'ryoko.css'), 'utf8');
+function scoped(setName) {
+  const header = `/* Generated by scripts/gen-pieces.mjs from shogiground's ryoko.css. Do not edit. */\n`;
+  const rules = ryoko.split('}').map(s => s.trim()).filter(Boolean);
+  return header + rules.map(rule => {
+    const [sel, body] = rule.split('{');
+    const selectors = sel.split(',').map(s => `.pieces-${setName} ${s.trim()}`).join(',\n');
+    const newBody = body.replace(/url\(['"]?\.\.\/\.\.\/images\/pieces\/Ryoko_1Kanji\/([0-9A-Z]+)\.svg['"]?\)/g,
+      (_m, code) => `url('../assets/pieces/${setName}/${code}.svg')`);
+    return `${selectors} {${newBody}}`;
+  }).join('\n') + '\n';
+}
+mkdirSync(outStyles, { recursive: true });
+writeFileSync(join(outStyles, 'pieces-kanji.css'), scoped('kanji'));
+writeFileSync(join(outStyles, 'pieces-intl.css'), scoped('intl'));
+console.log('Piece sets generated.');

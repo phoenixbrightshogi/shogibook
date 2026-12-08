@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shogibook Pieces</title>
+<style>
+  :root {
+    --bg: #16181d; --panel: #1f2229; --line: #2e323b; --text: #e8e9ec; --muted: #9aa0ab;
+    --accent: #e0a84a;
+    --wood: #f1d7a2; --wood-edge: #5a4026; --ink: #2b1d10; --promo: #b3261e;
+    --board: #e3bb73; --board-line: #6b4b25;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 32px 0 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+  p.lead { color: var(--muted); margin: 0 0 20px; }
+  .toggle { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 3px; }
+  .toggle button { background: none; border: 0; color: var(--muted); font: inherit; padding: 6px 14px; border-radius: 6px; cursor: pointer; }
+  .toggle button.on { background: var(--accent); color: #1a1208; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; text-align: center; }
+  .card svg { width: 84px; height: 84px; display: block; margin: 0 auto 6px; }
+  .card .name { font-weight: 600; }
+  .card .sub { color: var(--muted); font-size: 13px; }
+  .boardwrap { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+  .board { display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(9, 1fr); width: min(100%, 468px); aspect-ratio: 1;
+    background: var(--board); border: 3px solid var(--board-line); }
+  .board div { border: 1px solid var(--board-line); display: flex; align-items: center; justify-content: center; }
+  .board svg { width: 92%; height: 92%; }
+  .legend { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; max-width: 420px; }
+  .legend ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); }
+  .legend li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Shogibook piece sets</h1>
+  <p class="lead">Minimal international set next to kanji. Marks around each piece show how it moves.</p>
+  <div class="toggle" id="toggle">
+    <button data-set="intl" class="on">International</button>
+    <button data-set="kanji">Kanji</button>
+  </div>
+
+  <h2>Pieces</h2>
+  <div class="grid" id="base"></div>
+  <h2>Promoted pieces</h2>
+  <div class="grid" id="promoted"></div>
+
+  <h2>Starting position</h2>
+  <div class="boardwrap">
+    <div class="board" id="board"></div>
+    <div class="legend">
+      <strong>How to read the marks</strong>
+      <ul>
+        <li>Dot: moves one square that way.</li>
+        <li>Line: slides any distance that way.</li>
+        <li>Ring: knight jump (two forward, one sideways).</li>
+        <li>Red symbol: promoted piece.</li>
+        <li>Upside down: opponent's (gote) pieces.</li>
+      </ul>
+    </div>
+  </div>
+</main>
+<script>
+const DIRS = { N:[0,-1], NE:[1,-1], E:[1,0], SE:[1,1], S:[0,1], SW:[-1,1], W:[-1,0], NW:[-1,-1] };
+const ALL = { N:'s', NE:'s', E:'s', SE:'s', S:'s', SW:'s', W:'s', NW:'s' };
+const GOLD = { N:'s', NE:'s', NW:'s', E:'s', W:'s', S:'s' };
+
+// Each glyph is drawn centered on (0, 0) so it sits in the middle of the piece.
+const G = {
+  crown: '<path d="M-10 7 V-5 L-5 0 L0 -7 L5 0 L10 -5 V7 Z"/>',
+  tower: '<path d="M-7 8 V-8 H-2.5 V-4.5 H2.5 V-8 H7 V8 Z"/>',
+  mitre: '<path d="M0 -9 C6 -3 6 3 0 9 C-6 3 -6 -3 0 -9 Z"/>',
+  gold: '<circle r="7.5"/>',
+  silver: '<path d="M0 -8 L8 0 L0 8 L-8 0 Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>',
+  knight: '<path d="M-6.5 -7 H6.5 M0 -7 V7.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>',
+  lance: '<path d="M0 -9 L4.5 -3 H1.5 V9 H-1.5 V-3 H-4.5 Z"/>',
+  pawn: '<path d="M0 -5.5 L6 5 H-6 Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>'
+};
+
+const BASE = [
+  { id:'k', name:'King', kanji:'玉', glyph:'crown', moves:ALL, note:'One step any way' },
+  { id:'r', name:'Rook', kanji:'飛', glyph:'tower', moves:{N:'r',E:'r',S:'r',W:'r'}, note:'Slides straight' },
+  { id:'b', name:'Bishop', kanji:'角', glyph:'mitre', moves:{NE:'r',SE:'r',SW:'r',NW:'r'}, note:'Slides diagonally' },
+  { id:'g', name:'Gold', kanji:'金', glyph:'gold', moves:GOLD, note:'Not diagonally back' },
+  { id:'s', name:'Silver', kanji:'銀', glyph:'silver', moves:{N:'s',NE:'s',NW:'s',SE:'s',SW:'s'}, note:'Not sideways or back' },
+  { id:'n', name:'Knight', kanji:'桂', glyph:'knight', moves:{}, knight:true, note:'Jumps forward only' },
+  { id:'l', name:'Lance', kanji:'香', glyph:'lance', moves:{N:'r'}, note:'Slides forward' },
+  { id:'p', name:'Pawn', kanji:'歩', glyph:'pawn', moves:{N:'s'}, note:'One step forward' }
+];
+const PROMOTED = [
+  { id:'+r', name:'Dragon', kanji:'龍', glyph:'tower', promo:true, moves:{N:'r',E:'r',S:'r',W:'r',NE:'s',SE:'s',SW:'s',NW:'s'}, note:'Rook + king step' },
+  { id:'+b', name:'Horse', kanji:'馬', glyph:'mitre', promo:true, moves:{NE:'r',SE:'r',SW:'r',NW:'r',N:'s',E:'s',S:'s',W:'s'}, note:'Bishop + king step' },
+  { id:'+s', name:'Promoted silver', kanji:'全', glyph:'silver', promo:true, moves:GOLD, note:'Moves like gold' },
+  { id:'+n', name:'Promoted knight', kanji:'圭', glyph:'knight', promo:true, moves:GOLD, note:'Moves like gold' },
+  { id:'+l', name:'Promoted lance', kanji:'杏', glyph:'lance', promo:true, moves:GOLD, note:'Moves like gold' },
+  { id:'+p', name:'Tokin', kanji:'と', glyph:'pawn', promo:true, moves:GOLD, note:'Moves like gold' }
+];
+const BY_ID = Object.fromEntries([...BASE, ...PROMOTED].map(p => [p.id, p]));
+
+const CX = 50, CY = 58;
+const PENTAGON = 'M50 5 L85 21 L93 95 L7 95 L15 21 Z';
+
+function marks(p, color) {
+  let out = '';
+  for (const [dir, kind] of Object.entries(p.moves)) {
+    const [dx, dy] = DIRS[dir];
+    const len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+    if (kind === 's') {
+      out += `<circle cx="${CX + ux * 22}" cy="${CY + uy * 22}" r="2.6" fill="${color}"/>`;
+    } else {
+      out += `<line x1="${CX + ux * 17}" y1="${CY + uy * 17}" x2="${CX + ux * 29}" y2="${CY + uy * 29}" stroke="${color}" stroke-width="2.6" stroke-linecap="round"/>`;
+    }
+  }
+  if (p.knight) {
+    for (const sx of [-1, 1]) {
+      out += `<circle cx="${CX + sx * 11}" cy="${CY - 28}" r="2.8" fill="none" stroke="${color}" stroke-width="2"/>`;
+    }
+  }
+  return out;
+}
+
+function pieceSvg(id, set, gote) {
+  const p = BY_ID[id];
+  const color = p.promo ? 'var(--promo)' : 'var(--ink)';
+  let inner;
+  if (set === 'kanji') {
+    inner = `<text x="50" y="${CY}" text-anchor="middle" dominant-baseline="central" font-size="42" font-weight="600"
+      font-family="'Yu Mincho','Hiragino Mincho ProN','MS Mincho','Noto Serif JP',serif" fill="${color}">${p.kanji}</text>`;
+  } else {
+    inner = marks(p, color) + `<g transform="translate(${CX} ${CY}) scale(1.3)" fill="${color}" color="${color}">${G[p.glyph]}</g>`;
+  }
+  const rot = gote ? ' transform="rotate(180 50 50)"' : '';
+  return `<svg viewBox="0 0 100 100" role="img" aria-label="${p.name}"><g${rot}>
+    <path d="${PENTAGON}" fill="var(--wood)" stroke="var(--wood-edge)" stroke-width="1.5" stroke-linejoin="round"/>
+    ${inner}</g></svg>`;
+}
+
+let set = 'intl';
+function render() {
+  const card = p => `<div class="card">${pieceSvg(p.id, set)}<div class="name">${p.name} <span class="sub">${p.kanji}</span></div><div class="sub">${p.note}</div></div>`;
+  document.getElementById('base').innerHTML = BASE.map(card).join('');
+  document.getElementById('promoted').innerHTML = PROMOTED.map(card).join('');
+  const rows = 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL'.split('/');
+  let html = '';
+  for (const row of rows) {
+    for (const ch of row) {
+      if (/\d/.test(ch)) { html += '<div></div>'.repeat(+ch); continue; }
+      const gote = ch === ch.toLowerCase();
+      html += `<div>${pieceSvg(ch.toLowerCase(), set, gote)}</div>`;
+    }
+  }
+  document.getElementById('board').innerHTML = html;
+}
+document.getElementById('toggle').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  set = b.dataset.set;
+  document.querySelectorAll('#toggle button').forEach(x => x.classList.toggle('on', x === b));
+  render();
+});
+render();
+</script>
+</body>
+</html>
