@@ -10,7 +10,7 @@ export interface LishogiGame {
   createdAt: number;
   status: string;
   initialSfen?: string;
-  players: Record<'sente' | 'gote', { user?: { name: string; id: string }; rating?: number; aiLevel?: number }>;
+  players: Record<'sente' | 'gote', { user?: { name: string; id: string }; rating?: number; provisional?: boolean; aiLevel?: number }>;
   winner?: 'sente' | 'gote';
   moves?: string;
 }
@@ -42,11 +42,17 @@ export async function streamUserGames(
   if (opts.since) q.set('since', String(opts.since));
   if (opts.max) q.set('max', String(opts.max));
   if (opts.rated !== undefined) q.set('rated', String(opts.rated));
-  const res = await fetch(`https://lishogi.org/api/games/user/${encodeURIComponent(username)}?${q}`, {
-    headers: { Accept: 'application/x-ndjson' },
-    signal: opts.signal,
-  });
-  if (res.status === 404) throw new Error(`No lishogi user named "${username}".`);
+  return streamGames(`https://lishogi.org/api/games/user/${encodeURIComponent(username)}?${q}`, opts.signal, onGame, `No lishogi user named "${username}".`);
+}
+
+/** Streams the games of an arena tournament. */
+export function streamTournamentGames(id: string, onGame: (g: LishogiGame) => void): Promise<number> {
+  return streamGames(`https://lishogi.org/api/tournament/${encodeURIComponent(id)}/games?moves=true`, undefined, onGame, `No tournament ${id}.`);
+}
+
+async function streamGames(url: string, signal: AbortSignal | undefined, onGame: (g: LishogiGame) => void, notFound: string): Promise<number> {
+  const res = await fetch(url, { headers: { Accept: 'application/x-ndjson' }, signal });
+  if (res.status === 404) throw new Error(notFound);
   if (res.status === 429) throw Object.assign(new Error('lishogi is rate limiting requests. Try again in a minute.'), { status: 429 });
   if (!res.ok || !res.body) throw new Error(`lishogi answered with HTTP ${res.status}.`);
   const reader = res.body.getReader();

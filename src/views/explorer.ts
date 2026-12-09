@@ -8,6 +8,7 @@ import { EnginePanel } from '../enginePanel';
 import type { EngineCheck } from '../repertoire';
 import { checkMove } from '../review';
 import { openingStrip } from '../library';
+import { mistakeBadge, mistakeWhy } from '../mistakes';
 import { moveLabel, posKey, replay, type Pos } from '../shogi';
 import { esc, icon, plural, toast } from '../ui';
 
@@ -20,7 +21,7 @@ const checks = new Map<string, EngineCheck>();
 const checkKey = (p: Pos, usi: string) => `${posKey(p)}|${usi}`;
 
 type Source = 'mine' | DbId;
-const SOURCES: Source[] = ['pro', 'engine', 'lishogi', 'amateur', 'mine'];
+const SOURCES: Source[] = ['pro', 'engine', 'lishogi', 'club', 'amateur', 'mine'];
 const isSource = (s: string | null | undefined): s is Source => !!s && (SOURCES as string[]).includes(s);
 
 export function explorerView(app: App, initialLine: string[], initialSource?: string | null): View {
@@ -156,7 +157,7 @@ export function explorerView(app: App, initialLine: string[], initialSource?: st
       const sw = Math.round((m.s / m.n) * 100);
       const gw = Math.round((m.g / m.n) * 100);
       return `<div class="row ex-row" data-usi="${m.usi}" role="button" tabindex="0">
-        <span class="move">${esc(moveLabel(p, m.usi, notation()))}</span>
+        <span class="move">${esc(moveLabel(p, m.usi, notation()))}${mistakeBadge(p, m.usi)}</span>
         <span class="meta">${m.n} ${m.n === 1 ? 'game' : 'games'} · ${Math.round(m.share * 100)}% ${checkBadge(p, m.usi)}</span>
         <span class="result-bar" title="Sente won ${sw}%, Gote won ${gw}%, other ${100 - sw - gw}%">
           <span class="sw" style="width:${sw}%"></span><span class="gw" style="width:${gw}%"></span>
@@ -177,6 +178,7 @@ export function explorerView(app: App, initialLine: string[], initialSource?: st
       ${hasData ? `
         ${openingStrip(line.slice(0, ply))}
         <div class="crumbs">${crumbs || '<span class="muted">Starting position</span>'}</div>
+        ${ply ? mistakeWhy(positions[ply - 1], line[ply - 1], notation(), { playButton: true }) : ''}
         <div class="controls">
           <button class="icon-btn" data-nav="first" title="Start position" aria-label="Start position">${icon('first')}</button>
           <button class="icon-btn" data-nav="back" title="Back (Left arrow)" aria-label="Back">${icon('back')}</button>
@@ -286,6 +288,8 @@ export function explorerView(app: App, initialLine: string[], initialSource?: st
     if (n === 'back') return goTo(ply - 1);
     if (n === 'forward') return forward();
     if (n === 'flip') { orientation = orientation === 'sente' ? 'gote' : 'sente'; return render(); }
+    const pl = t.closest<HTMLElement>('[data-play]');
+    if (pl) { playMove(pl.dataset.play!); return; }
     const row = t.closest<HTMLElement>('.row[data-usi]');
     if (row) playMove(row.dataset.usi!);
   });

@@ -1,5 +1,6 @@
 import { lineParam, sideMark, sideName, type App, type View } from '../app';
 import { Board, type Arrow, type Side } from '../board';
+import { mistakeBadge, mistakeWhy } from '../mistakes';
 import { DBS, dbAvailable, dbMovesAt, loadAllDbs, type DbId } from '../databases';
 import { movesAt, type ExplorerMove } from '../explorer';
 import { bookIndex, openingStrip } from '../library';
@@ -181,14 +182,14 @@ export function buildView(app: App, side: Side, initialLine: string[]): View {
       const next = replay([e.usi], p)[1];
       const below = next ? subtreeSize(rep, next) : 0;
       return `<div class="row" data-usi="${e.usi}" role="button" tabindex="0">
-        <span class="move">${esc(moveLabel(p, e.usi, notation()))}</span>
+        <span class="move">${esc(moveLabel(p, e.usi, notation()))}${mistakeBadge(p, e.usi)}</span>
         <span class="meta">${below ? plural(below, 'move') + ' after' : 'End of line'}${e.srs ? ` · ${describeDue(e.srs)}` : ''} ${share(e.usi)} ${checkBadge(e)}</span>
         ${e.note ? `<span class="note-snip">${esc(e.note)}</span>` : ''}
         <button class="icon-btn danger" data-del="${e.usi}" title="Delete this move and everything after it" aria-label="Delete">${icon('trash')}</button>
       </div>`;
     }).join('');
 
-    const cols = (['pro', 'engine', 'lishogi', 'amateur'] as DbId[]).filter(dbAvailable).map(id => ({ id, moves: dbMovesAt(id, p) }));
+    const cols = (['pro', 'engine', 'lishogi', 'club', 'amateur'] as DbId[]).filter(dbAvailable).map(id => ({ id, moves: dbMovesAt(id, p) }));
     const nAt = (list: ExplorerMove[], usi: string) => list.find(m => m.usi === usi)?.n ?? 0;
     const dbUsis = [...new Set(cols.flatMap(c => c.moves.slice(0, 6).map(m => m.usi)))]
       .sort((a, b) => { for (const c of cols) { const d = nAt(c.moves, b) - nAt(c.moves, a); if (d) return d; } return 0; });
@@ -196,11 +197,11 @@ export function buildView(app: App, side: Side, initialLine: string[]): View {
       const m = list.find(x => x.usi === usi);
       return m ? `<span class="db-cell" title="${plural(m.n, 'game')}">${Math.round(m.share * 100)}%</span>` : '<span class="db-cell muted">-</span>';
     };
-    const grid = `grid-template-columns: 1fr ${cols.map(() => '64px').join(' ')} 30px`;
+    const grid = `grid-template-columns: 1fr ${cols.map(() => (cols.length > 3 ? '50px' : '64px')).join(' ')} 30px`;
     const dbRows = dbUsis.map(usi => {
       const inRep = edges.some(e => e.usi === usi);
       return `<div class="row db-row" style="${grid}" data-usi="${usi}" role="button" tabindex="0">
-        <span class="move">${esc(moveLabel(p, usi, notation()))}${inRep ? ' <span class="badge good">In repertoire</span>' : ''}</span>
+        <span class="move">${esc(moveLabel(p, usi, notation()))}${mistakeBadge(p, usi)}${inRep ? ' <span class="badge good">In repertoire</span>' : ''}</span>
         ${cols.map(c => dbCell(c.moves, usi)).join('')}
         ${inRep ? '<span class="icon-spacer"></span>' : `<button class="icon-btn" data-add="${usi}" title="Add to repertoire" aria-label="Add">${icon('plus')}</button>`}
       </div>`;
@@ -232,6 +233,7 @@ export function buildView(app: App, side: Side, initialLine: string[]): View {
       </div>
       ${openingStrip(line.slice(0, ply))}
       <div class="crumbs">${crumbs || '<span class="muted">Starting position</span>'}</div>
+      ${ply ? mistakeWhy(positions[ply - 1], line[ply - 1], notation(), { playButton: true }) : ''}
       <div class="controls">
         <button class="icon-btn" data-nav="first" title="Start position" aria-label="Start position">${icon('first')}</button>
         <button class="icon-btn" data-nav="back" title="Back (Left arrow)" aria-label="Back">${icon('back')}</button>
@@ -300,6 +302,8 @@ export function buildView(app: App, side: Side, initialLine: string[]): View {
       else if (n === 'flip') { orientation = orientation === 'sente' ? 'gote' : 'sente'; render(); }
       return;
     }
+    const pl = t.closest<HTMLElement>('[data-play]');
+    if (pl) { playMove(pl.dataset.play!); return; }
     const row = t.closest<HTMLElement>('.row[data-usi]');
     if (row) playMove(row.dataset.usi!);
   });

@@ -1,7 +1,9 @@
 name: Update lishogi statistics
 
-# Rebuilds public/data/lishogi.json from recent rated lishogi games every
-# Monday, commits it, and publishes the site. Run it by hand from the
+# Rebuilds the lishogi statistics (public/data/lishogi.json for players
+# 1500+, lishogi-club.json for players under 1500) and the common mistakes
+# (public/data/mistakes.json, checked with the engine) every Monday, commits
+# them, and publishes the site. Run it by hand from the
 # Actions tab with "Run workflow".
 on:
   schedule:
@@ -20,7 +22,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -28,12 +30,13 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: node scripts/import-lishogi.mjs 200 365 300 1500
+      - run: node scripts/import-lishogi.mjs 200 365 300 1500 400
+      - run: node scripts/find-mistakes.mjs 400 2500
       - name: Commit the new statistics
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/data/lishogi.json
+          git add public/data/lishogi.json public/data/lishogi-club.json public/data/mistakes.json
           if git diff --cached --quiet; then echo "No changes."; exit 0; fi
           git commit -m "Update lishogi statistics"
           git pull --rebase

@@ -2,6 +2,7 @@ import { sideMark, sideName, type App, type View } from '../app';
 import { Board, type Side } from '../board';
 import { dbMovesAt } from '../databases';
 import { openingStrip } from '../library';
+import { mistakeAt, mistakeWhy } from '../mistakes';
 import { movesAt } from '../explorer';
 import { edgesAt, gradeMove, isMine, walk, type Repertoire } from '../repertoire';
 import { moveLabel, play, posKey, replay, type Pos } from '../shogi';
@@ -47,7 +48,8 @@ function weightedPick<T extends { usi: string }>(pool: T[], pos: Pos): T {
   const pro = new Map(dbMovesAt('pro', pos).map(m => [m.usi, m.share]));
   const eng = new Map(dbMovesAt('engine', pos).map(m => [m.usi, m.share]));
   const li = new Map(dbMovesAt('lishogi', pos).map(m => [m.usi, m.share]));
-  const weights = pool.map(e => 1 + (counts.get(e.usi) ?? 0) + 6 * (pro.get(e.usi) ?? 0) + 3 * (eng.get(e.usi) ?? 0) + 6 * (li.get(e.usi) ?? 0));
+  const club = new Map(dbMovesAt('club', pos).map(m => [m.usi, m.share]));
+  const weights = pool.map(e => 1 + (counts.get(e.usi) ?? 0) + 6 * (pro.get(e.usi) ?? 0) + 3 * (eng.get(e.usi) ?? 0) + 6 * (li.get(e.usi) ?? 0) + 4 * (club.get(e.usi) ?? 0));
   let r = Math.random() * weights.reduce((a, b) => a + b, 0);
   for (let i = 0; i < pool.length; i++) {
     r -= weights[i];
@@ -225,6 +227,12 @@ export function trainView(app: App, sides: Side[], practice: boolean): View {
     board.set(p, { orientation: line.side, interactive, lastUsi: line.moves[idx - 1], arrows });
     const history = line.moves.slice(0, idx).map((u, i) => `${sideMark(positions[i].turn)}${esc(moveLabel(positions[i], u, notation()))}`).join(' ');
     const pct = Math.round((li / lines.length) * 100);
+    // The opponent just made a common mistake: ask for the punishment, then explain it.
+    const asked = interactive && idx > 0 && mistakeAt(positions[idx - 1], line.moves[idx - 1]);
+    const answered = !interactive && idx > 1 && !isMine(line.side, positions[idx - 2]) && mistakeAt(positions[idx - 2], line.moves[idx - 2]);
+    const mistakeHtml = asked
+      ? `<div class="mistake-box"><p class="small"><span class="badge blunder">! Common mistake</span> ${sideMark(positions[idx - 1].turn)}${esc(moveLabel(positions[idx - 1], line.moves[idx - 1], notation()))} is a common mistake by players under 1500. Find the move that punishes it.</p></div>`
+      : answered ? mistakeWhy(positions[idx - 2], line.moves[idx - 2], notation()) : '';
     panel.innerHTML = `
       <div class="panel-head"><h2>${esc(title)}</h2><a class="btn small ghost" href="#/">End</a></div>
       <div class="progress" aria-label="Progress"><div style="width:${pct}%"></div></div>
@@ -234,6 +242,7 @@ export function trainView(app: App, sides: Side[], practice: boolean): View {
         ${interactive ? `<strong>Your move as ${sideName(line.side)}</strong><span>Play the move from your repertoire.</span>` : `<strong>${sideName(p.turn)} is playing...</strong><span>Watch the line.</span>`}
       </div>
       ${message ? `<div class="feedback ${messageKind}">${esc(message)}</div>` : ''}
+      ${mistakeHtml}
       <div class="history">${history || '<span class="muted">Starting position</span>'}</div>
       <div class="controls">
         <button class="btn ghost" data-act="reveal" ${interactive ? '' : 'disabled'}>Show answer</button>

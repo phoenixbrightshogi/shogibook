@@ -2,9 +2,10 @@
 // made by scripts/import-shogidb2.mjs and scripts/import-floodgate.mjs.
 // Loaded on first use so they do not slow down the first page load.
 import type { ExplorerMove } from './explorer';
+import { loadMistakes } from './mistakes';
 import { posKey, type Pos } from './shogi';
 
-export type DbId = 'pro' | 'engine' | 'lishogi' | 'amateur';
+export type DbId = 'pro' | 'engine' | 'lishogi' | 'club' | 'amateur';
 
 export const DBS: Record<DbId, { name: string; short: string; about: string }> = {
   pro: {
@@ -21,6 +22,11 @@ export const DBS: Record<DbId, { name: string; short: string; about: string }> =
     name: 'Lishogi games',
     short: 'Lishogi',
     about: 'Rated games on lishogi.org played by the top of the leaderboard, where both players are rated 1500 or more. Updated every week.',
+  },
+  club: {
+    name: 'Under 1500',
+    short: '<1500',
+    about: 'Rated games on lishogi.org where both players are rated under 1500. Moves these players often get wrong are marked "! Common mistake". Updated every week.',
   },
   amateur: {
     name: 'Amateur games',
@@ -50,7 +56,7 @@ export function loadDb(id: DbId): Promise<DbFile | null> {
   if (loaded.has(id)) return Promise.resolve(loaded.get(id)!);
   let p = loading.get(id);
   if (!p) {
-    p = fetch(`data/${id}.json`, { cache: 'no-cache' })
+    p = fetch(`data/${id === 'club' ? 'lishogi-club' : id}.json`, { cache: 'no-cache' })
       .then(r => (r.ok ? r.json() as Promise<DbFile> : null))
       .catch(() => null)
       .then(d => { loaded.set(id, d); return d; });
@@ -61,7 +67,7 @@ export function loadDb(id: DbId): Promise<DbFile | null> {
 
 /** Loads every database; resolves when all are ready (missing ones are skipped). */
 export function loadAllDbs(): Promise<unknown> {
-  return Promise.all((Object.keys(DBS) as DbId[]).map(loadDb));
+  return Promise.all([...(Object.keys(DBS) as DbId[]).map(loadDb), loadMistakes()]);
 }
 
 export function dbInfo(id: DbId): DbFile | null | undefined {
