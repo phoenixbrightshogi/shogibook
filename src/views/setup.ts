@@ -4,6 +4,7 @@ import { sideMark, sideName, type App, type View } from '../app';
 import { Board, type Side } from '../board';
 import { castleById } from '../castles';
 import { OPENINGS, openingMoves } from '../library';
+import { planArrows, planHtml } from '../plan';
 import { addLine } from '../repertoire';
 import { replay } from '../shogi';
 import { esc, icon } from '../ui';
@@ -50,7 +51,9 @@ export function setupView(app: App): View {
 
   function render() {
     const o = OPENINGS.find(x => x.id === openingId);
-    board.set(o ? replay(openingMoves(o)).at(-1)! : replay([])[0], { orientation: side, interactive: false });
+    const end = o ? replay(openingMoves(o)).at(-1)! : replay([])[0];
+    const plan = step === 4 && o?.plan ? o.plan.split(' ') : [];
+    board.set(end, { orientation: side, interactive: false, arrows: plan.length ? planArrows(end, plan, side) : [] });
     const progress = `<div class="progress" aria-label="Step ${step + 1} of ${STEPS + 1}"><div style="width:${Math.round((step / STEPS) * 100)}%"></div></div>`;
     let body = '';
     if (step === 0) {
@@ -80,6 +83,7 @@ export function setupView(app: App): View {
       body = `<div class="sb-top"><h1>Your Shogibook is ready</h1>
         <p>The ${esc(o?.name ?? 'opening')} line is now in your ${esc(sideName(side))} repertoire. The board shows where it ends.</p></div>
         <div class="sb-body">
+          ${plan.length ? planHtml(end, plan, side, app.store.settings.notation, openingMoves(o!).length + 1, 'Where the game goes next, from the engine. The green arrows show your next moves; the red ones are the replies to expect.') : ''}
           <p class="sb-label" style="padding:0">What to do next</p>
           <p><strong>1. Build it out.</strong> Open the builder to see what opponents at your level play at each move, and pick your answers. Moves marked "Needs a response" are gaps.</p>
           <p><strong>2. Practice.</strong> Shogibook quizzes you on your moves and brings each one back just before you would forget it.</p>

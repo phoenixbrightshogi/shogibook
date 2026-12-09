@@ -1,10 +1,11 @@
-import { sideMark, type App, type View } from '../app';
+import { planArrows, planHtml } from '../plan';
+import { sideMark, sideName, type App, type View } from '../app';
 import { Board, type Side } from '../board';
 import { GROUP_EN, OPENINGS, SENPOU, TRAPS, openingById, openingMoves, type Opening } from '../library';
 import { SENPOU_GROUPS, SENPOU_URL } from '../senpouzukan-data';
 import { addLine } from '../repertoire';
 import { moveLabel, replay } from '../shogi';
-import { esc, plural, toast } from '../ui';
+import { esc, icon, plural, toast } from '../ui';
 
 function addTo(app: App, o: Opening, side: Side) {
   const n = addLine(app.store[side], side, openingMoves(o));
@@ -100,36 +101,50 @@ export function openingView(app: App, id: string): View {
   const col = document.createElement('section');
   col.className = 'board-col';
   col.appendChild(board.el);
-  const panel = document.createElement('aside');
+  const controls = document.createElement('div');
+  controls.className = 'board-controls';
+  col.appendChild(controls);
+  const panel = document.createElement('div');
   panel.className = 'panel';
   el.append(col, panel);
   const notation = app.store.settings.notation;
 
   function render() {
-    board.set(positions[ply], { orientation, interactive: false, lastUsi: moves[ply - 1] });
+    const plan = o!.plan?.split(' ') ?? [];
+    const atEnd = ply === moves.length && plan.length > 0;
+    board.set(positions[ply], { orientation, interactive: false, lastUsi: moves[ply - 1], arrows: atEnd ? planArrows(positions[ply], plan, orientation) : [] });
+    controls.innerHTML = `
+      <button data-nav="first" title="Start position" aria-label="Start position" ${ply ? '' : 'disabled'}>${icon('first')}</button>
+      <button data-nav="back" title="Back (Left arrow)" aria-label="Back" ${ply ? '' : 'disabled'}>${icon('back')}</button>
+      <button data-nav="forward" title="Forward (Right arrow)" aria-label="Forward" ${ply < moves.length ? '' : 'disabled'}>${icon('forward')}</button>
+      <button data-nav="flip" title="Flip board" aria-label="Flip board">${icon('flip')}</button>`;
     panel.innerHTML = `
-      <div class="panel-head"><a class="btn small ghost" href="#/library">Library</a></div>
-      <h2>${esc(o!.name)} <span class="jp">${esc(o!.japanese)}</span></h2>
-      <p class="small">${esc(o!.summary)}</p>
-      ${o!.source ? `<p class="small"><a href="${esc(o!.source)}" target="_blank" rel="noopener">Read this on ${esc(o!.sourceName ?? 'the original site')}</a> · <a href="#/build/sente?line=${moves.join(',')}">Open in builder</a></p>` : ''}
-      <div class="crumbs">${moves.map((u, i) => `<button class="crumb${i === ply - 1 ? ' on' : ''}${i >= ply ? ' ahead' : ''}" data-ply="${i + 1}"><span class="num">${i + 1}</span>${sideMark(positions[i].turn)}${esc(moveLabel(positions[i], u, notation))}</button>`).join('')}</div>
-      <div class="controls">
-        <button class="btn small ghost" data-nav="first">Start</button>
-        <button class="btn small ghost" data-nav="back">Back</button>
-        <button class="btn small ghost" data-nav="forward">Next</button>
-        <button class="btn small ghost" data-nav="flip">Flip</button>
+      <div class="sb-top">
+        <p class="step-meta">${esc(o!.category)}</p>
+        <h1>${esc(o!.name)} <span class="muted" style="font-size:18px;font-weight:500">${esc(o!.japanese)}</span></h1>
+        <p>${esc(o!.summary)}</p>
+        ${o!.source ? `<p class="small"><a href="${esc(o!.source)}" target="_blank" rel="noopener">Read this on ${esc(o!.sourceName ?? 'the original site')}</a></p>` : ''}
       </div>
-      <div class="controls">
-        <button class="btn" data-add="sente">Add to ☗ Sente</button>
-        <button class="btn" data-add="gote">Add to ☖ Gote</button>
+      <div class="moves-line">${moves.map((u, i) => `<button class="${i === ply - 1 ? 'on' : ''}" data-ply="${i + 1}" style="${i >= ply ? 'opacity:.55' : ''}"><span class="num">${i + 1}.</span>${sideMark(positions[i].turn)}${esc(moveLabel(positions[i], u, notation))}</button>`).join('')}</div>
+      <div class="sb-body">
+        ${atEnd
+          ? planHtml(positions[ply], plan, orientation, notation, moves.length + 1, `The engine's best line from here. Green arrows are ${sideName(orientation)}'s next moves; flip the board to see the plan for the other side.`)
+          : plan.length ? `<p class="small muted">Step to the last move (or press End) to see the plan, with arrows for where the attack goes.</p>` : ''}
       </div>
-      <p class="muted small">Use the arrow keys to step through the line.</p>`;
+      <div class="sb-actions">
+        ${plan.length && !atEnd ? `<button class="sb-action primary" data-ply="${moves.length}">Show the plan at the end of the line<span>${icon('forward')}</span></button>` : ''}
+        <button class="sb-action" data-add="sente">Add to your ${sideMark('sente')} Sente repertoire<span>${icon('forward')}</span></button>
+        <button class="sb-action" data-add="gote">Add to your ${sideMark('gote')} Gote repertoire<span>${icon('forward')}</span></button>
+        <a class="sb-action" href="#/build/${orientation}?line=${moves.slice(0, ply).join(',')}">Open this position in the builder<span>${icon('forward')}</span></a>
+      </div>
+      <p class="muted small sb-body">Use the arrow keys to step through the line.</p>`;
   }
 
   function goTo(n: number) { ply = Math.max(0, Math.min(n, moves.length)); render(); }
 
-  panel.addEventListener('click', e => {
+  el.addEventListener('click', e => {
     const t = e.target as HTMLElement;
+    if (t.closest('.sg-board, .hand')) return;
     const add = t.closest<HTMLElement>('[data-add]');
     if (add) return addTo(app, o, add.dataset.add as Side);
     const c = t.closest<HTMLElement>('[data-ply]');
@@ -143,6 +158,8 @@ export function openingView(app: App, id: string): View {
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'ArrowLeft') goTo(ply - 1);
     else if (e.key === 'ArrowRight') goTo(ply + 1);
+    else if (e.key === 'Home') goTo(0);
+    else if (e.key === 'End') goTo(moves.length);
   };
   document.addEventListener('keydown', onKey);
   queueMicrotask(render);

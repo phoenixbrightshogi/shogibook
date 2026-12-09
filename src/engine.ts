@@ -143,10 +143,10 @@ class Engine {
   }
 
   /**
-   * Analyzes the position after `moves` from the start position.
+   * Analyzes the position after `moves` from the start position (or from `sfen` when given).
    * A new call cancels the previous one, whose promise then resolves with what it found so far.
    */
-  analyze(moves: string[], opts: { movetime: number; multipv?: number; onUpdate?: (a: Analysis) => void }): Promise<Analysis> {
+  analyze(moves: string[], opts: { movetime: number; multipv?: number; sfen?: string; onUpdate?: (a: Analysis) => void }): Promise<Analysis> {
     const gen = ++this.generation;
     if (this.searching) this.send('stop');
     const run = async (): Promise<Analysis> => {
@@ -155,7 +155,8 @@ class Engine {
       if (gen !== this.generation) return result;
       const multipv = opts.multipv ?? 1;
       this.send(`setoption name MultiPV value ${multipv}`);
-      this.send(`position startpos${moves.length ? ` moves ${moves.join(' ')}` : ''}`);
+      const start = opts.sfen ? `sfen ${opts.sfen}` : 'startpos';
+      this.send(`position ${start}${moves.length ? ` moves ${moves.join(' ')}` : ''}`);
       this.onInfo = line => {
         const l = parseInfo(line);
         if (!l) return;

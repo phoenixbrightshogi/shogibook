@@ -7,6 +7,9 @@ import {
   answersToCastle, answersToStrategy, castleStats, loadCastleStats, opponentsOf, pct, planOpponent, rookStrategy,
   strategiesFor, strategyName, STRATEGIES, type Matchup, type OpponentPlan, type Strategy,
 } from '../castleStats';
+import { makeSfen } from 'shogiops/sfen';
+import { engine } from '../engine';
+import { planArrows, planHtml } from '../plan';
 import { moveLabel, play, type Pos } from '../shogi';
 import { describeDue, grade, isDue, isNew } from '../srs';
 import { esc, plural, toast } from '../ui';
@@ -68,7 +71,10 @@ export function castlesView(app: App, initialSide: Side, initialId?: string, ini
   let result = '';
   let timer = 0;
   let pickWant: Want = { strategy: 'static' };
+  /** The engine's attacking plan once the castle is built: undefined while not asked, [] while thinking. */
+  let attack: string[] | undefined;
   const notation = () => app.store.settings.notation;
+  let gone = false;
 
   const board = new Board({ onMove: usi => move(usi) });
   const col = document.createElement('section');
@@ -91,6 +97,7 @@ export function castlesView(app: App, initialSide: Side, initialId?: string, ini
     solved = false;
     graded = false;
     result = '';
+    attack = undefined;
     // Sente moves first, so the opponent starts when you play Gote.
     if (plan && side === 'gote') timer = window.setTimeout(opponentMove, OPPONENT_DELAY);
   }
@@ -148,6 +155,7 @@ export function castlesView(app: App, initialSide: Side, initialId?: string, ini
     if (!castle) return;
     solved = true;
     clearTimeout(timer);
+    findAttack();
     const par = castle.par ?? 25;
     const good = !hint && own <= par + 3;
     if (!graded) {
@@ -162,7 +170,20 @@ export function castlesView(app: App, initialSide: Side, initialId?: string, ini
         : `Built in ${plural(own, 'move')}, more than the ${castle.par} the study needs. It comes back soon so you can do it faster.`;
   }
 
+  /** Asks the engine where the attack goes from the finished castle. */
+  function findAttack() {
+    if (!engine.supported()) return;
+    attack = [];
+    const at = pos;
+    engine.analyze([], { movetime: 2000, sfen: makeSfen(at) }).then(a => {
+      if (gone || pos !== at) return;
+      attack = a.lines[0]?.pv.slice(0, 6) ?? [];
+      render();
+    }).catch(() => { attack = undefined; });
+  }
+
   function arrows(): Arrow[] {
+    if (castle && solved && attack?.length) return planArrows(pos, attack, side);
     if (!castle || (!hint && !solved)) return [];
     return missing(pos, targets(castle, side)).map(t => ({ usi: t.key, brush: 'alternative1', piece: { role: t.role, color: t.color } }));
   }
@@ -213,6 +234,9 @@ export function castlesView(app: App, initialSide: Side, initialId?: string, ini
         <p>Build this castle while your opponent builds one of their own, taken from a real professional game.${c.par ? ` The study builds it in ${plural(c.par, 'move')}.` : ''}</p>
         ${diagram(c, notation(), done)}
         <p class="small">${solved ? `<span class="ok">${esc(result)}</span>` : `${plural(own, 'move')} played · ${plural(left.length, 'piece')} still to place`}</p>
+        ${solved && attack ? attack.length
+          ? planHtml(pos, attack, side, notation(), moves.length + 1, 'Your castle is ready. This is where the attack goes next, from the engine: the green arrows are your moves, the red ones the replies to expect.')
+          : '<p class="muted small">Working out where your attack goes next...</p>' : ''}
       </div>
       ${moves.length ? `<div class="practice-line">${moveLine}</div>` : ''}
       <div class="sb-body">${opponentHtml(c)}</div>
@@ -344,7 +368,6 @@ export function castlesView(app: App, initialSide: Side, initialId?: string, ini
   });
 
   queueMicrotask(render);
-  let gone = false;
   loadCastleStats().then(() => { if (gone) return; if (!plan && castle) load(castle, want); else render(); });
   return { el, destroy() { gone = true; clearTimeout(timer); board.destroy(); } };
 }
