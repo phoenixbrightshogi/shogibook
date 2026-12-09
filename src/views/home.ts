@@ -49,7 +49,8 @@ export function homeView(app: App): View {
     <div class="sb-actions">
       ${totalMoves
         ? `<a class="sb-action primary" href="#/train/all">${totalDue ? `Practice ${plural(totalDue, 'due move')}` : 'Practice all moves'}<span>${icon('forward')}</span></a>`
-        : `<a class="sb-action primary" href="#/library">Start from the opening library<span>${icon('forward')}</span></a>`}
+        : `<a class="sb-action primary" href="#/setup">Set up your Shogibook: 4 quick questions<span>${icon('forward')}</span></a>
+           <a class="sb-action" href="#/library">Or start from the opening library<span>${icon('forward')}</span></a>`}
     </div>
     <div class="sb-label">More</div>
     <div class="sb-list">

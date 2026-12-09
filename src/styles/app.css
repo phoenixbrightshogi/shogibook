@@ -404,3 +404,28 @@ h2.group { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; c
   .mt-row > span:nth-child(2):empty { display: none; }
   .mt-head span:nth-child(2) { text-align: center; }
 }
+/* Castle matchups */
+.mu-title { font-size: 14px; margin: 18px var(--pad) 6px; }
+.mu-head, .mu-row { display: grid; grid-template-columns: 1fr 80px 130px; align-items: center; gap: 10px; padding: 0 var(--pad); }
+.mu-head { color: var(--muted); font-size: 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.mu-head span:not(:first-child), .mu-row .n { text-align: right; }
+.mu-row { min-height: 44px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.mu-row:hover { background: var(--hover); }
+.mu-row.static { cursor: default; }
+.mu-row.static:hover { background: none; }
+.section .mu-head, .section .mu-row { padding: 0; }
+.mu-row .title { font-weight: 600; }
+.mu-row .score { display: flex; align-items: center; gap: 8px; justify-content: flex-end; font-variant-numeric: tabular-nums; font-size: 13px; }
+.mu-row .bar { width: 70px; height: 8px; border-radius: 4px; background: var(--gote); border: 1px solid var(--line); overflow: hidden; }
+.mu-row .bar span { display: block; height: 100%; background: var(--accent); }
+.opp-read { margin-top: 6px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--hover); border-radius: 0 4px 4px 0; }
+.opp-read p { margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
+.chip { background: var(--action); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.chip.on { background: var(--accent); color: #1a1a1a; border-color: var(--accent); }
+.sb-body select { width: 100%; padding: 8px; background: var(--action); color: var(--text); border: 1px solid var(--line); border-radius: 4px; font: inherit; margin: 4px 0 8px; }
+.sb-body .mu-head, .sb-body .mu-row { padding-left: 0; padding-right: 0; }
+.sb-body .mu-title { margin-left: 0; margin-right: 0; }
+.sb-body .sb-label { padding-left: 0; padding-right: 0; }
+button.sb-item { width: 100%; text-align: left; border-top: 0; border-left: 0; border-right: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.step-meta { color: var(--muted); font-size: 13px; margin: 0 0 6px; }

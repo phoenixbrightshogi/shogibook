@@ -11,6 +11,8 @@ import { loadAllDbs } from './databases';
 import { loadExplorer } from './explorer';
 import { buildView } from './views/build';
 import { castlesView } from './views/castles';
+import { setupView } from './views/setup';
+import type { Strategy } from './castleStats';
 import { explorerView } from './views/explorer';
 import { reviewView } from './views/review';
 import { homeView, repView } from './views/home';
@@ -131,13 +133,17 @@ function route() {
       if (parts[1]) back = '#/library';
       break;
     case 'castles':
-      view = castlesView(app, parseSide(params.get('side') ?? undefined) ?? 'sente', params.get('c') ?? undefined);
+      view = castlesView(app, parseSide(params.get('side') ?? undefined) ?? 'sente', params.get('c') ?? undefined,
+        { castle: params.get('vs') ?? undefined, strategy: (params.get('vss') ?? undefined) as Strategy | undefined }, params.get('tab') === 'pick' ? 'pick' : 'build');
       break;
     case 'review':
       view = reviewView(app);
       break;
     case 'explorer':
       view = explorerView(app, lineFrom(params), params.get('db'));
+      break;
+    case 'setup':
+      view = setupView(app);
       break;
     case 'settings':
       view = settingsView(app);

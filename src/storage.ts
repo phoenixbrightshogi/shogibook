@@ -17,6 +17,8 @@ export interface Settings {
   evals: boolean;
   /** The user's rating, used to pick which players' moves count as the likely replies. */
   rating: number;
+  /** Set once the first-visit setup has been finished. */
+  setupDone?: boolean;
   /** The user's names in game records, comma separated, for game review. */
   playerNames: string;
   /** lishogi username whose games are imported, and when they were last synced (ms). */
