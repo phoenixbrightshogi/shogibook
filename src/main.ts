@@ -43,7 +43,7 @@ const NAV: [string, string, string][] = [
 function sidebarHead(nav: string, back: string | undefined): string {
   const pieces = app.store.settings.pieces === 'intl' ? 'Kanji pieces' : 'International pieces';
   return `<div class="sb-head">
-      <a class="sb-brand" href="#/"><img src="./favicon.svg" alt="" width="20" height="20"><span>Shogibook</span></a>
+      <a class="sb-brand" href="#/" title="Go to the home page" aria-label="Shogibook home page"><img src="./favicon.svg" alt="" width="20" height="20"><span>Shogibook</span></a>
       <nav class="sb-links">${NAV.map(([k, h, l]) => `<a href="${h}" class="${k === nav ? 'on' : ''}">${l}</a>`).join('')}<button data-toggle-pieces>${pieces}</button></nav>
     </div>
     ${back ? `<a class="sb-back" href="${back}">${icon('back')}Back</a>` : ''}`;
@@ -98,6 +98,13 @@ const app: App = {
 };
 
 document.addEventListener('click', e => {
+  // Already home: the logo scrolls back to the top instead of doing nothing.
+  if ((e.target as HTMLElement).closest('.sb-brand') && (location.hash === '' || location.hash === '#/')) {
+    e.preventDefault();
+    document.querySelector('.sidebar')?.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
   if (!(e.target as HTMLElement).closest('[data-toggle-pieces]')) return;
   app.store.settings.pieces = app.store.settings.pieces === 'intl' ? 'kanji' : 'intl';
   app.persist();

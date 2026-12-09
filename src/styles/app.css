@@ -72,7 +72,8 @@ code { background: var(--side-2); padding: 1px 5px; border-radius: 4px; font-siz
 }
 .sb-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px var(--pad) 0; }
 .sb-brand { display: flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; font-size: 14px; }
-.sb-brand:hover { text-decoration: none; }
+.sb-brand { cursor: pointer; border-radius: 4px; padding: 4px 6px; margin: -4px -6px; transition: background 0.15s; }
+.sb-brand:hover { text-decoration: none; background: var(--hover); color: var(--accent); }
 .sb-links { display: flex; gap: 16px; flex-wrap: wrap; justify-content: flex-end; }
 .sb-links a, .sb-links button {
   color: var(--muted); font: inherit; font-size: 13px; background: none; border: 0; padding: 0; cursor: pointer;
