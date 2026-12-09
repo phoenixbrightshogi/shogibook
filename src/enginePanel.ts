@@ -10,6 +10,8 @@ export interface EnginePanelOptions {
   onPlay(usi: string): void;
   /** Called with the engine's best move so the view can draw an arrow. */
   onBest(usi: string | undefined): void;
+  /** Called as the engine scores the moves here, for the move table's Eval column. */
+  onAnalysis?(a: Analysis | undefined): void;
 }
 
 const MOVETIME = 2500;
@@ -31,7 +33,7 @@ export class EnginePanel {
         s.engineOn = !s.engineOn;
         this.opts.app.persist();
         if (s.engineOn) this.run();
-        else { engine.stop(); this.analysis = undefined; this.opts.onBest(undefined); this.render(); }
+        else { this.opts.onBest(undefined); this.render(); }
         return;
       }
       const line = t.closest<HTMLElement>('[data-pv]');
@@ -44,13 +46,19 @@ export class EnginePanel {
     return this.opts.app.store.settings.engineOn;
   }
 
+  /** Scores for the move table are wanted even when the lines are hidden. */
+  private wanted(): boolean {
+    return this.on() || (this.opts.app.store.settings.evals && engine.supported());
+  }
+
   setPosition(moves: string[], pos: Pos): void {
     this.moves = moves;
     this.pos = pos;
     this.analysis = undefined;
     this.opts.onBest(undefined);
+    this.opts.onAnalysis?.(undefined);
     this.render();
-    if (this.on()) this.run();
+    if (this.wanted()) this.run();
   }
 
   private run() {
@@ -58,11 +66,12 @@ export class EnginePanel {
     if (this.pos?.isEnd()) return this.render();
     engine.analyze(moves, {
       movetime: MOVETIME,
-      multipv: 3,
+      multipv: this.opts.app.store.settings.evals ? 8 : 3,
       onUpdate: a => {
         if (moves !== this.moves) return;
         this.analysis = a;
-        this.opts.onBest(a.lines[0]?.pv[0]);
+        if (this.on()) this.opts.onBest(a.lines[0]?.pv[0]);
+        this.opts.onAnalysis?.(a);
         this.render();
       },
     }).catch(() => this.render());
@@ -84,7 +93,7 @@ export class EnginePanel {
     } else if (!this.analysis?.lines.length) {
       body = '<p class="muted small">Thinking...</p>';
     } else if (this.pos) {
-      body = this.analysis.lines.map(l => {
+      body = this.analysis.lines.slice(0, 3).map(l => {
         const ps = replay(l.pv.slice(0, 6), this.pos!);
         const labels = l.pv.slice(0, ps.length - 1).map((u, i) => esc(moveLabel(ps[i], u, notation)));
         return `<div class="pv" data-pv="${l.pv[0]}" role="button" tabindex="0" title="Play ${labels[0] ?? ''}">

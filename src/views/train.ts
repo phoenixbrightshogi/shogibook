@@ -1,13 +1,13 @@
 import { sideMark, sideName, type App, type View } from '../app';
-import { Board, type Side } from '../board';
+import { Board, type Arrow, type Side } from '../board';
 import { dbMovesAt } from '../databases';
-import { openingStrip } from '../library';
+import { currentOpening } from '../library';
 import { mistakeAt, mistakeWhy } from '../mistakes';
 import { movesAt } from '../explorer';
-import { edgesAt, gradeMove, isMine, walk, type Repertoire } from '../repertoire';
+import { edgesAt, gradeMove, isMine, stats, walk, type Repertoire } from '../repertoire';
 import { moveLabel, play, posKey, replay, type Pos } from '../shogi';
 import { isDue } from '../srs';
-import { esc, plural } from '../ui';
+import { esc, icon, plural } from '../ui';
 
 interface Line {
   side: Side;
@@ -125,7 +125,7 @@ export function trainView(app: App, sides: Side[], practice: boolean): View {
   const boardCol = document.createElement('section');
   boardCol.className = 'board-col';
   boardCol.appendChild(board.el);
-  const panel = document.createElement('aside');
+  const panel = document.createElement('div');
   panel.className = 'panel';
   el.append(boardCol, panel);
 
@@ -135,6 +135,8 @@ export function trainView(app: App, sides: Side[], practice: boolean): View {
   let positions: Pos[] = [];
   let failedStep = false;
   let revealed = false;
+  /** 0: no hint, 1: the piece to move is marked, 2: the move is shown. */
+  let hintLevel = 0;
   let correct = 0;
   let wrong = 0;
   let message = '';
@@ -151,6 +153,7 @@ export function trainView(app: App, sides: Side[], practice: boolean): View {
     positions = replay(current().moves);
     failedStep = false;
     revealed = false;
+    hintLevel = 0;
     step();
   }
 
@@ -200,6 +203,7 @@ export function trainView(app: App, sides: Side[], practice: boolean): View {
       }
       failedStep = false;
       revealed = false;
+      hintLevel = 0;
       idx++;
       step();
     } else {
@@ -210,22 +214,52 @@ export function trainView(app: App, sides: Side[], practice: boolean): View {
     }
   }
 
-  function reveal() {
-    revealed = true;
+  /** First click marks the piece to move, the second shows the move. Either counts as a miss. */
+  function hint() {
     const line = current();
     const p = positions[idx];
-    const answers = edgesAt(app.store[line.side], p).map(e => moveLabel(p, e.usi, notation()));
-    message = `The repertoire move is ${answers.join(' or ')}. Play it to continue.`;
-    messageKind = 'bad';
+    const answers = edgesAt(app.store[line.side], p);
+    if (!answers.length) return;
+    revealed = true;
+    hintLevel = Math.min(2, hintLevel + 1);
+    if (hintLevel === 2) {
+      message = `The move is ${answers.map(e => moveLabel(p, e.usi, notation())).join(' or ')}. Play it to continue.`;
+      messageKind = 'bad';
+    }
     render(true);
+  }
+
+  function hintArrows(): Arrow[] {
+    const line = current();
+    const p = positions[idx];
+    const answers = edgesAt(app.store[line.side], p);
+    if (hintLevel === 1) return answers.map(e => ({ usi: e.usi.includes('*') ? e.usi.slice(2, 4) : e.usi.slice(0, 2), brush: 'primary' as const }));
+    if (hintLevel === 2) return answers.map(e => ({ usi: e.usi, brush: 'primary' as const }));
+    return [];
+  }
+
+  const ok = `<span class="dot ok">${icon('check')}</span>`;
+  const bad = `<span class="dot bad">${icon('x')}</span>`;
+
+  function counters(): string {
+    const due = practice
+      ? `${lines.length - li} <span class="muted" style="font-weight:600">left</span>`
+      : `${sides.reduce((n, sd) => { const st = stats(app.store[sd], sd); return n + st.due + st.fresh; }, 0)} Due`;
+    return `<div class="counters"><span>${due} <span class="dot due">${icon('clock')}</span></span><span>${correct} ${ok}</span><span>${wrong} ${bad}</span></div>`;
+  }
+
+  function movesSoFar(interactive: boolean): string {
+    const line = current();
+    const parts = line.moves.slice(0, idx).map((u, i) =>
+      `<span><span class="num">${i + 1}.</span>${sideMark(positions[i].turn)}${esc(moveLabel(positions[i], u, notation()))}</span>`);
+    if (interactive) parts.push(`<span><span class="num">${idx + 1}.</span><span class="cursor">_</span></span>`);
+    return parts.join(' ');
   }
 
   function render(interactive: boolean) {
     const line = current();
     const p = positions[idx];
-    const arrows = revealed ? edgesAt(app.store[line.side], p).map(e => ({ usi: e.usi, brush: 'primary' as const })) : [];
-    board.set(p, { orientation: line.side, interactive, lastUsi: line.moves[idx - 1], arrows });
-    const history = line.moves.slice(0, idx).map((u, i) => `${sideMark(positions[i].turn)}${esc(moveLabel(positions[i], u, notation()))}`).join(' ');
+    board.set(p, { orientation: line.side, interactive, lastUsi: line.moves[idx - 1], arrows: hintArrows() });
     const pct = Math.round((li / lines.length) * 100);
     // The opponent just made a common mistake: ask for the punishment, then explain it.
     const asked = interactive && idx > 0 && mistakeAt(positions[idx - 1], line.moves[idx - 1]);
@@ -233,20 +267,26 @@ export function trainView(app: App, sides: Side[], practice: boolean): View {
     const mistakeHtml = asked
       ? `<div class="mistake-box"><p class="small"><span class="badge blunder">! Common mistake</span> ${sideMark(positions[idx - 1].turn)}${esc(moveLabel(positions[idx - 1], line.moves[idx - 1], notation()))} is a common mistake by players under 1500. Find the move that punishes it.</p></div>`
       : answered ? mistakeWhy(positions[idx - 2], line.moves[idx - 2], notation()) : '';
+    const name = currentOpening(line.moves.slice(0, idx));
+    const prompt = interactive
+      ? idx < 2 ? 'Play your first move on the board.' : 'Play the correct move on the board.'
+      : `${sideName(p.turn)} is playing...`;
     panel.innerHTML = `
-      <div class="panel-head"><h2>${esc(title)}</h2><a class="btn small ghost" href="#/">End</a></div>
       <div class="progress" aria-label="Progress"><div style="width:${pct}%"></div></div>
-      <p class="muted small">Line ${li + 1} of ${lines.length} · ${correct} correct · ${wrong} missed</p>
-      ${openingStrip(line.moves.slice(0, idx))}
-      <div class="prompt ${interactive ? 'active' : ''}">
-        ${interactive ? `<strong>Your move as ${sideName(line.side)}</strong><span>Play the move from your repertoire.</span>` : `<strong>${sideName(p.turn)} is playing...</strong><span>Watch the line.</span>`}
+      <div class="sb-top">
+        <div class="sb-meta" style="justify-content:space-between">
+          <h1 style="margin:0">Practicing moves</h1>
+          ${counters()}
+        </div>
+        <p style="margin-top:8px">${esc(prompt)}</p>
+        <p class="muted small">${esc(title)}${name ? ` · ${esc(name.name)}` : ''}</p>
       </div>
+      <div class="practice-line">${movesSoFar(interactive)}</div>
       ${message ? `<div class="feedback ${messageKind}">${esc(message)}</div>` : ''}
       ${mistakeHtml}
-      <div class="history">${history || '<span class="muted">Starting position</span>'}</div>
-      <div class="controls">
-        <button class="btn ghost" data-act="reveal" ${interactive ? '' : 'disabled'}>Show answer</button>
-        <button class="btn ghost" data-act="skip">Skip line</button>
+      <div class="sb-actions">
+        <button class="sb-action" data-act="reveal" ${interactive ? '' : 'disabled'}>${hintLevel ? 'Show me the move' : 'I don\'t know, give me a hint'}</button>
+        <button class="sb-action" data-act="skip">Skip this line</button>
       </div>`;
   }
 
@@ -254,34 +294,35 @@ export function trainView(app: App, sides: Side[], practice: boolean): View {
     board.set(positions.at(-1) ?? replay([])[0], { orientation: sides[0], interactive: false });
     const total = correct + wrong;
     panel.innerHTML = `
-      <div class="panel-head"><h2>${esc(title)}</h2></div>
-      <div class="done">
-        <p class="big">Session complete</p>
-        <p>${plural(lines.length, 'line')} trained. ${correct} of ${total} moves correct on the first try.</p>
-        <div class="controls">
-          <a class="btn" href="#/">Back to home</a>
-          <a class="btn ghost" href="#/train/${scope}?mode=practice">Practice more</a>
-        </div>
+      <div class="sb-top">
+        <h1>Practice complete</h1>
+        <p>${plural(lines.length, 'line')} practiced. ${correct} of ${total} moves correct on the first try.</p>
+      </div>
+      <div class="sb-actions">
+        <a class="sb-action primary" href="#/">Back to your repertoire<span>${icon('forward')}</span></a>
+        <a class="sb-action" href="#/train/${scope}?mode=practice">Practice more<span>${icon('forward')}</span></a>
       </div>`;
   }
 
   function renderEmpty() {
     board.set(replay([])[0], { orientation: sides[0], interactive: false });
     const hasMoves = sides.some(s => Object.keys(app.store[s].positions).length);
-    panel.innerHTML = `
-      <div class="panel-head"><h2>${esc(title)}</h2></div>
-      <div class="done">
-        ${hasMoves
-          ? `<p class="big">Nothing due right now</p><p>Every move is scheduled for later. You can still practice random lines.</p>
-             <div class="controls"><a class="btn" href="#/train/${scope}?mode=practice">Practice anyway</a><a class="btn ghost" href="#/">Home</a></div>`
-          : `<p class="big">No moves to train yet</p><p>Add lines from the opening library or build your own first.</p>
-             <div class="controls"><a class="btn" href="#/library">Open library</a><a class="btn ghost" href="#/build/${sides[0]}">Build</a></div>`}
-      </div>`;
+    panel.innerHTML = hasMoves
+      ? `<div class="sb-top"><h1>Nothing due right now</h1><p>Every move is scheduled for later. You can still practice random lines.</p></div>
+         <div class="sb-actions">
+           <a class="sb-action primary" href="#/train/${scope}?mode=practice">Practice anyway<span>${icon('forward')}</span></a>
+           <a class="sb-action" href="#/">Back to your repertoire<span>${icon('forward')}</span></a>
+         </div>`
+      : `<div class="sb-top"><h1>No moves to practice yet</h1><p>Add moves to your repertoire first, from the opening library or by playing them on the board.</p></div>
+         <div class="sb-actions">
+           <a class="sb-action primary" href="#/build/${sides[0]}">Add your first moves<span>${icon('forward')}</span></a>
+           <a class="sb-action" href="#/library">Open the opening library<span>${icon('forward')}</span></a>
+         </div>`;
   }
 
   panel.addEventListener('click', e => {
     const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
-    if (act === 'reveal') reveal();
+    if (act === 'reveal') hint();
     else if (act === 'skip') { clearTimeout(timer); nextLine(); }
   });
 

@@ -30,11 +30,27 @@ export function settingsView(app: App): View {
           </div>
         </div>
         <div class="setting">
-          <div><strong>Move arrows</strong><p class="muted small">Show your moves (green) and book moves (blue) on the board while building.</p></div>
+          <div><strong>Move arrows</strong><p class="muted small">Show your repertoire moves and the engine's choice on the board while building.</p></div>
           <div class="seg">
             <button data-arrows="on" class="${s.showArrows ? 'on' : ''}">On</button>
             <button data-arrows="off" class="${!s.showArrows ? 'on' : ''}">Off</button>
           </div>
+        </div>
+        <div class="setting">
+          <div><strong>Engine scores</strong><p class="muted small">Show the engine's score for each move in the move table. The engine runs on your device.</p></div>
+          <div class="seg">
+            <button data-evals="on" class="">On</button>
+            <button data-evals="off" class="on">Off</button>
+          </div>
+        </div>
+      </section>
+      <section class="card">
+        <h2>Your rating</h2>
+        <p class="muted small">Used to decide which moves your opponents are likely to play. Under 1500, the builder and trainer use games between lishogi players under 1500; otherwise games between players rated 1500 or more.</p>
+        <div class="seg" style="margin-top:8px">
+          <button data-rating="1200" class="">Under 1500</button>
+          <button data-rating="1700" class="">1500 to 2000</button>
+          <button data-rating="2200" class="">2000 or more</button>
         </div>
       </section>
       <section class="card">
@@ -73,6 +89,8 @@ export function settingsView(app: App): View {
     if (b.dataset.pieces) { s.pieces = b.dataset.pieces as typeof s.pieces; app.applySettings(); }
     else if (b.dataset.notation) s.notation = b.dataset.notation as typeof s.notation;
     else if (b.dataset.arrows) s.showArrows = b.dataset.arrows === 'on';
+    else if (b.dataset.evals) s.evals = b.dataset.evals === 'on';
+    else if (b.dataset.rating) s.rating = Number(b.dataset.rating);
     else if (b.dataset.import) return doImport(b.dataset.import as Side);
     else if (b.dataset.act === 'export') return exportBackup(app.store);
     else if (b.dataset.act === 'reset') {

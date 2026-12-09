@@ -1,4 +1,4 @@
-import { sideMark, sideName, type App, type View } from '../app';
+import { sideMark, type App, type View } from '../app';
 import { Board, type Arrow, type Side } from '../board';
 import { CASTLES, cardFor, cardKey, castleById, learningOrder, missing, nextCastle, playOwn, startFor, targets, type Castle } from '../castles';
 import { moveLabel, type Pos } from '../shogi';
@@ -44,7 +44,7 @@ export function castlesView(app: App, initialSide: Side, initialId?: string): Vi
   const col = document.createElement('section');
   col.className = 'board-col';
   col.appendChild(board.el);
-  const panel = document.createElement('aside');
+  const panel = document.createElement('div');
   panel.className = 'panel';
   el.append(col, panel);
 
@@ -115,36 +115,34 @@ export function castlesView(app: App, initialSide: Side, initialId?: string): Vi
     const dueCount = (s: Side) => CASTLES.filter(x => { const k = cards[cardKey(x, s)]; return k && !isNew(k) && isDue(k); }).length;
 
     panel.innerHTML = `
-      <div class="panel-head">
-        <h2>Castle trainer</h2>
-        <div class="seg" role="tablist">
+      <div class="sb-top">
+        <div class="side-switch">
           <a href="#/castles?side=sente" class="${side === 'sente' ? 'on' : ''}" data-side="sente">☗ Sente${dueCount('sente') ? ` · ${dueCount('sente')}` : ''}</a>
           <a href="#/castles?side=gote" class="${side === 'gote' ? 'on' : ''}" data-side="gote">☖ Gote${dueCount('gote') ? ` · ${dueCount('gote')}` : ''}</a>
         </div>
+        ${c ? `<h1 style="margin-top:18px">Build the ${esc(c.name)}</h1>` : '<h1 style="margin-top:18px">Castle trainer</h1>'}
       </div>
       ${c ? `
-      <div class="section">
-        <h3>${esc(c.name)} <span class="muted small">as ${sideName(side)}</span></h3>
-        <p class="small">Build this castle from the starting position. Your opponent stands still, so only your pieces move.${c.par ? ` The study builds it in ${plural(c.par, 'move')}.` : ''}</p>
+      <div class="sb-body">
+        <p>Build this castle from the starting position. Your opponent stands still, so only your pieces move.${c.par ? ` The study builds it in ${plural(c.par, 'move')}.` : ''}</p>
         ${diagram(c, notation(), done)}
         <p class="small">${solved ? `<span class="ok">${esc(result)}</span>` : `${plural(usis.length, 'move')} played · ${plural(left.length, 'piece')} still to place`}</p>
         ${usis.length ? `<p class="moves small muted">${usis.map((u, i) => `${i + 1}. ${sideMark(side)}${esc(u)}`).join(' ')}</p>` : ''}
-        <div class="controls">
-          ${solved
-            ? '<button class="btn" data-act="next">Next castle</button><button class="btn small ghost" data-act="again">Build it again</button>'
-            : `<button class="btn small ghost" data-act="hint" ${hint ? 'disabled' : ''}>Show where pieces go</button>
-               <button class="btn small ghost" data-act="undo" ${history.length ? '' : 'disabled'}>Undo</button>
-               <button class="btn small ghost" data-act="again" ${history.length ? '' : 'disabled'}>Start over</button>
-               <button class="btn small ghost" data-act="next">Skip</button>`}
-        </div>
         <p class="muted small">${c.precursor ? `Builds on: ${esc(c.precursor)}. ` : ''}${c.evolutions && !/^none/i.test(c.evolutions[0]) ? `Can grow into: ${esc(c.evolutions.join(', '))}. ` : ''}<a href="${esc(c.url)}" target="_blank" rel="noopener">Read about it on lishogi</a></p>
-      </div>` : '<p>No castles found.</p>'}
+      </div>
+      <div class="sb-actions">
+        ${solved
+          ? '<button class="sb-action primary" data-act="next">Next castle</button><button class="sb-action" data-act="again">Build it again</button>'
+          : `<button class="sb-action" data-act="hint" ${hint ? 'disabled' : ''}>I don't know, show where the pieces go</button>
+             <button class="sb-action" data-act="undo" ${history.length ? '' : 'disabled'}>Undo the last move</button>
+             <button class="sb-action" data-act="again" ${history.length ? '' : 'disabled'}>Start over</button>
+             <button class="sb-action" data-act="next">Skip this castle</button>`}
+      </div>` : '<p class="sb-body">No castles found.</p>'}
       <div class="section">
         <h3>All castles <span class="muted small">${CASTLES.length}</span></h3>
-        ${learningOrder().map(x => `<div class="row castle-row${x === c ? ' on' : ''}" data-castle="${x.id}" role="button" tabindex="0">
-          <span class="move">${esc(x.name)}</span>
-          <span class="meta">${x.par ? `${x.par} moves · ` : ''}☗ ${statusFor(x, 'sente')} · ☖ ${statusFor(x, 'gote')}</span>
-        </div>`).join('')}
+        <div class="sb-list">${learningOrder().map(x => `<div class="sb-item castle-row${x === c ? ' on' : ''}" data-castle="${x.id}" role="button" tabindex="0">
+          <span class="grow"><span class="title">${esc(x.name)}</span><span class="desc">${x.par ? `${x.par} moves · ` : ''}☗ ${statusFor(x, 'sente')} · ☖ ${statusFor(x, 'gote')}</span></span>
+        </div>`).join('')}</div>
         <p class="muted small">Castle diagrams from the lishogi study <a href="https://lishogi.org/study/x2I2HtA5" target="_blank" rel="noopener">Shogi Castles</a>.</p>
       </div>`;
   }

@@ -52,6 +52,26 @@ export function mistakeBadge(pos: Pos, usi: string): string {
   return m ? `<span class="badge blunder mistake-badge" title="${m.loss >= 600 ? 'A common blunder' : 'A common mistake'} by players under 1500">! Common mistake</span>` : '';
 }
 
+/** "?!" for a common mistake, "?" for a common blunder, as in annotated games. */
+export function mistakeGlyph(pos: Pos, usi: string): string {
+  const m = mistakeAt(pos, usi);
+  if (!m) return '';
+  return m.loss >= 600 || m.mate || m.material
+    ? '<span class="glyph bad" title="Common mistake by players under 1500">?</span>'
+    : '<span class="glyph dubious" title="Common inaccuracy by players under 1500">?!</span>';
+}
+
+/** One short line for the move table, such as "Common mistake: loses a rook". */
+export function mistakeShort(pos: Pos, usi: string): string {
+  const m = mistakeAt(pos, usi);
+  if (!m) return '';
+  const reason = m.mate ? `allows mate in ${m.mate}`
+    : m.material ? `loses ${pieceList(m.material.lost)}${m.material.gained.length ? ` for ${pieceList(m.material.gained)}` : ''}`
+    : m.promotes ? `lets the ${m.promotes} promote`
+    : `gives away about ${m.loss} points`;
+  return `Common mistake under 1500: ${reason}.`;
+}
+
 const PIECE: Record<string, string> = { pawn: 'pawn', lance: 'lance', knight: 'knight', silver: 'silver general', gold: 'gold general', bishop: 'bishop', rook: 'rook' };
 
 function pieceList(roles: string[]): string {

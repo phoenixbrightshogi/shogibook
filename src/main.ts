@@ -13,32 +13,69 @@ import { buildView } from './views/build';
 import { castlesView } from './views/castles';
 import { explorerView } from './views/explorer';
 import { reviewView } from './views/review';
-import { homeView } from './views/home';
+import { homeView, repView } from './views/home';
+import { Board } from './board';
+import { startPos } from './shogi';
+import { icon } from './ui';
 import { libraryView, openingView } from './views/library';
 import { settingsView } from './views/settings';
 import { trainView } from './views/train';
 
 const root = document.getElementById('app')!;
-root.innerHTML = `
-  <header class="topbar">
-    <a class="brand" href="#/"><img src="./favicon.svg" alt="" width="24" height="24"><span>Shogibook</span></a>
-    <nav>
-      <a href="#/" data-nav="home">Home</a>
-      <a href="#/build/sente" data-nav="build">Build</a>
-      <a href="#/train/all" data-nav="train">Train</a>
-      <a href="#/castles" data-nav="castles">Castles</a>
-      <a href="#/review" data-nav="review">Review</a>
-      <a href="#/library" data-nav="library">Library</a>
-      <a href="#/explorer" data-nav="explorer">Explorer</a>
-      <a href="#/settings" data-nav="settings">Settings</a>
-    </nav>
-    <button class="piece-toggle" title="Switch piece set">Kanji</button>
-  </header>
-  <main id="view"></main>`;
+root.innerHTML = '<main id="view"></main>';
 
 const viewRoot = document.getElementById('view')!;
-const pieceToggle = root.querySelector<HTMLButtonElement>('.piece-toggle')!;
 let current: View | undefined;
+let staticBoard: Board | undefined;
+
+const NAV: [string, string, string][] = [
+  ['build', '#/build/sente', 'Build'],
+  ['train', '#/train/all', 'Practice'],
+  ['castles', '#/castles', 'Castles'],
+  ['review', '#/review', 'Review'],
+  ['library', '#/library', 'Library'],
+  ['explorer', '#/explorer', 'Explorer'],
+  ['settings', '#/settings', 'Settings'],
+];
+
+function sidebarHead(nav: string, back: string | undefined): string {
+  const pieces = app.store.settings.pieces === 'intl' ? 'Kanji pieces' : 'International pieces';
+  return `<div class="sb-head">
+      <a class="sb-brand" href="#/"><img src="./favicon.svg" alt="" width="20" height="20"><span>Shogibook</span></a>
+      <nav class="sb-links">${NAV.map(([k, h, l]) => `<a href="${h}" class="${k === nav ? 'on' : ''}">${l}</a>`).join('')}<button data-toggle-pieces>${pieces}</button></nav>
+    </div>
+    ${back ? `<a class="sb-back" href="${back}">${icon('back')}Back</a>` : ''}`;
+}
+
+/** Puts every screen in the same frame: board on the left, sidebar on the right. */
+function mount(view: View, nav: string, back: string | undefined) {
+  staticBoard?.destroy();
+  staticBoard = undefined;
+  let layout = view.el;
+  if (!layout.classList.contains('layout')) {
+    layout = document.createElement('div');
+    layout.className = 'layout';
+    const col = document.createElement('section');
+    col.className = 'board-col';
+    staticBoard = new Board({ onMove: () => undefined });
+    col.append(staticBoard.el);
+    const panel = document.createElement('div');
+    panel.className = 'panel';
+    panel.append(view.el);
+    layout.append(col, panel);
+    const b = staticBoard;
+    queueMicrotask(() => b.set(startPos(), { orientation: 'sente', interactive: false }));
+  }
+  const panel = layout.querySelector<HTMLElement>(':scope > .panel')!;
+  const sidebar = document.createElement('aside');
+  sidebar.className = 'sidebar';
+  panel.replaceWith(sidebar);
+  const head = document.createElement('div');
+  head.className = 'sb-head-wrap';
+  head.innerHTML = sidebarHead(nav, back);
+  sidebar.append(head, panel);
+  viewRoot.replaceChildren(layout);
+}
 let warned = false;
 
 const app: App = {
@@ -54,11 +91,12 @@ const app: App = {
     const p = app.store.settings.pieces;
     document.body.classList.toggle('pieces-intl', p === 'intl');
     document.body.classList.toggle('pieces-kanji', p === 'kanji');
-    pieceToggle.textContent = p === 'intl' ? 'Kanji pieces' : 'International pieces';
+    document.querySelectorAll('[data-toggle-pieces]').forEach(b => { b.textContent = p === 'intl' ? 'Kanji pieces' : 'International pieces'; });
   },
 };
 
-pieceToggle.addEventListener('click', () => {
+document.addEventListener('click', e => {
+  if (!(e.target as HTMLElement).closest('[data-toggle-pieces]')) return;
   app.store.settings.pieces = app.store.settings.pieces === 'intl' ? 'kanji' : 'intl';
   app.persist();
   app.applySettings();
@@ -78,6 +116,7 @@ function route() {
   current?.destroy?.();
   let view: View;
   let nav = parts[0] ?? 'home';
+  let back: string | undefined = '#/';
   switch (parts[0]) {
     case 'build':
       view = buildView(app, parseSide(parts[1]) ?? 'sente', lineFrom(params));
@@ -89,6 +128,7 @@ function route() {
     }
     case 'library':
       view = parts[1] ? openingView(app, parts[1]) : libraryView(app);
+      if (parts[1]) back = '#/library';
       break;
     case 'castles':
       view = castlesView(app, parseSide(params.get('side') ?? undefined) ?? 'sente', params.get('c') ?? undefined);
@@ -102,13 +142,21 @@ function route() {
     case 'settings':
       view = settingsView(app);
       break;
+    case 'rep': {
+      const side = parseSide(parts[1]) ?? 'sente';
+      view = repView(app, side);
+      nav = 'build';
+      break;
+    }
     default:
       nav = 'home';
+      back = undefined;
       view = homeView(app);
   }
+  if ((parts[0] === 'build' || parts[0] === 'train') && parseSide(parts[1])) back = `#/rep/${parts[1]}`;
   current = view;
-  viewRoot.replaceChildren(view.el);
-  root.querySelectorAll<HTMLElement>('nav a').forEach(a => a.classList.toggle('on', a.dataset.nav === nav));
+  mount(view, nav, back);
+  app.applySettings();
   window.scrollTo(0, 0);
 }
 

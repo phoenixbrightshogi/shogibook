@@ -169,9 +169,8 @@ export function rookName(sfen: string): OpeningName | undefined {
   return undefined;
 }
 
-/** HTML strip with the opening name for a line, or "Starting position". */
-export function openingStrip(line: string[]): string {
-  const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+/** The opening name for a line: library first, then where the rooks stand. */
+export function currentOpening(line: string[]): OpeningName | undefined {
   let n = line.length ? openingNameAt(line) : undefined;
   // Out of the library, trust the rook placement over an earlier library name.
   if (line.length) {
@@ -179,6 +178,27 @@ export function openingStrip(line: string[]): string {
     const outOfBook = !n || n.ply < line.length;
     if (r && r.name !== n?.name && (outOfBook || r.name === 'Double Ranging Rook')) n = { ...r, ply: line.length };
   }
+  return n;
+}
+
+/**
+ * What to say about a move in the move table: the opening it leads to, when
+ * that name is new, and the library's one-line summary of that opening.
+ */
+export function moveInfo(line: string[], usi: string): { name?: string; japanese?: string; summary?: string } {
+  const before = currentOpening(line);
+  const after = currentOpening([...line, usi]);
+  if (!after || after.name === before?.name) return {};
+  const next = replay([...line, usi]).at(-1);
+  const core = next ? (linesThrough().get(posKey(next)) ?? []).filter(o => o.category !== 'Senpouzukan' && o.category !== 'Traps and ideas') : [];
+  const own = core.find(o => o.name === after.name);
+  return { name: after.name, japanese: after.japanese, summary: own?.summary };
+}
+
+/** HTML strip with the opening name for a line, or "Starting position". */
+export function openingStrip(line: string[]): string {
+  const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  const n = currentOpening(line);
   const label = n ? `${esc(n.name)}${n.japanese ? ` <span class="jp">${esc(n.japanese)}</span>` : ''}` : line.length ? '<span class="muted">Unnamed position</span>' : 'Starting position';
   return `<div class="opening-name" title="${n && n.ply < line.length ? `Last named at move ${n.ply}` : ''}">${label}</div>`;
 }

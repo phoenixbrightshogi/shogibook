@@ -13,6 +13,10 @@ export interface Settings {
   showArrows: boolean;
   /** Show live engine analysis in the builder and explorer. */
   engineOn: boolean;
+  /** Show engine scores in the move table. */
+  evals: boolean;
+  /** The user's rating, used to pick which players' moves count as the likely replies. */
+  rating: number;
   /** The user's names in game records, comma separated, for game review. */
   playerNames: string;
   /** lishogi username whose games are imported, and when they were last synced (ms). */
@@ -36,7 +40,7 @@ export function defaultStore(): Store {
     version: 1,
     sente: emptyRepertoire(),
     gote: emptyRepertoire(),
-    settings: { pieces: 'intl', notation: 'western', showArrows: true, engineOn: false, playerNames: '', lishogiUser: '', lishogiSynced: 0 },
+    settings: { pieces: 'intl', notation: 'western', showArrows: true, engineOn: false, evals: true, rating: 1500, playerNames: '', lishogiUser: '', lishogiSynced: 0 },
     castles: {},
   };
 }

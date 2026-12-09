@@ -1,15 +1,15 @@
 import { lineParam, sideMark, sideName, type App, type View } from '../app';
 import { Board, type Arrow, type Side } from '../board';
-import { mistakeBadge, mistakeWhy } from '../mistakes';
+import { mistakeWhy } from '../mistakes';
 import { DBS, dbAvailable, dbMovesAt, loadAllDbs, type DbId } from '../databases';
-import { movesAt, type ExplorerMove } from '../explorer';
-import { bookIndex, openingStrip } from '../library';
-import { engine, verdict } from '../engine';
+import { movesAt } from '../explorer';
+import { currentOpening } from '../library';
+import { engine, verdict, type Analysis } from '../engine';
+import { bookRows, moveTable, orderRows, sourceMoves, type Source, type TableRow } from '../moveTable';
 import { EnginePanel } from '../enginePanel';
-import { addMove, edgesAt, isMine, removeMove, setNote, subtreeSize, type Edge } from '../repertoire';
+import { addMove, edgesAt, isMine, removeMove, setNote, stats } from '../repertoire';
 import { checkMove, myMoves } from '../review';
-import { moveLabel, posKey, replay, type Pos } from '../shogi';
-import { describeDue } from '../srs';
+import { moveLabel, replay, type Pos } from '../shogi';
 import { esc, icon, plural, toast } from '../ui';
 
 /** Thinking time per position during an engine review, in milliseconds. */
@@ -30,9 +30,14 @@ export function buildView(app: App, side: Side, initialLine: string[]): View {
   const boardCol = document.createElement('section');
   boardCol.className = 'board-col';
   boardCol.appendChild(board.el);
-  const panel = document.createElement('aside');
+  const controls = document.createElement('div');
+  controls.className = 'board-controls';
+  boardCol.appendChild(controls);
+  const panel = document.createElement('div');
   panel.className = 'panel';
   el.append(boardCol, panel);
+  let analysis: Analysis | undefined;
+  let showAll = false;
 
   const pos = (): Pos => positions[ply];
   loadAllDbs().then(() => { if (el.isConnected) render(); });
@@ -44,7 +49,14 @@ export function buildView(app: App, side: Side, initialLine: string[]): View {
     app,
     onPlay: usi => playMove(usi),
     onBest: usi => { bestUsi = usi; board.setArrows(arrows()); },
+    onAnalysis: a => { analysis = a; if (a) scheduleTable(); },
   });
+  let tableTimer: number | undefined;
+  /** Engine updates arrive often: redraw at most a few times a second. */
+  function scheduleTable() {
+    if (tableTimer) return;
+    tableTimer = window.setTimeout(() => { tableTimer = undefined; if (el.isConnected && !panel.contains(document.activeElement as Node)) render(); }, 500);
+  }
 
   function playMove(usi: string) {
     const current = pos();
@@ -57,11 +69,13 @@ export function buildView(app: App, side: Side, initialLine: string[]): View {
       positions = replay(line);
     }
     ply++;
+    showAll = false;
     render();
   }
 
   function goTo(n: number) {
     ply = Math.max(0, Math.min(n, line.length));
+    showAll = false;
     render();
   }
 
@@ -79,20 +93,8 @@ export function buildView(app: App, side: Side, initialLine: string[]): View {
   function arrows(): Arrow[] {
     if (!app.store.settings.showArrows) return [];
     const mine = edgesAt(rep, pos()).map(e => ({ usi: e.usi, brush: 'primary' as const }));
-    const book = (bookIndex().get(posKey(pos())) ?? [])
-      .filter(b => !mine.some(m => m.usi === b.usi))
-      .map(b => ({ usi: b.usi, brush: 'alternative1' as const }));
     const best = bestUsi && !mine.some(m => m.usi === bestUsi) ? [{ usi: bestUsi, brush: 'alternative0' as const }] : [];
-    return [...book, ...best, ...mine];
-  }
-
-  function checkBadge(e: Edge): string {
-    if (!e.check) return '';
-    const v = verdict(e.check.loss);
-    if (v === 'good') return '<span class="badge good" title="The engine agrees with this move">Engine OK</span>';
-    const p = pos();
-    const name = { inaccuracy: 'Inaccuracy', mistake: 'Mistake', blunder: 'Blunder' }[v];
-    return `<span class="badge ${v}" title="Loses about ${e.check.loss} centipawns. Engine prefers ${esc(moveLabel(p, e.check.best, notation()))}">${name} · engine: ${esc(moveLabel(p, e.check.best, notation()))}</span>`;
+    return [...best, ...mine];
   }
 
   async function runReview() {
@@ -154,120 +156,121 @@ export function buildView(app: App, side: Side, initialLine: string[]): View {
     </div>`;
   }
 
+  /** Which database counts as "how often": pros for your own moves, players near your rating for the opponent's. */
+  function sources(p: Pos): { mine: Source; theirs: Source } {
+    const has = (id: DbId) => dbAvailable(id) && dbMovesAt(id, p).length > 0;
+    const peer: Source = app.store.settings.rating < 1500 && has('club') ? 'club' : has('lishogi') ? 'lishogi' : has('pro') ? 'pro' : 'engine';
+    const own: Source = has('pro') ? 'pro' : has('lishogi') ? 'lishogi' : 'engine';
+    return { mine: own, theirs: peer };
+  }
+
+  function freqLabel(source: Source, mine: boolean): string {
+    if (source === 'pro') return 'Pros';
+    if (source === 'club' || source === 'lishogi') return mine ? 'Lishogi' : 'Peers';
+    return source === 'mine' ? 'Yours' : DBS[source].short;
+  }
+
   function render() {
     const p = pos();
     board.set(p, { orientation, interactive: true, lastUsi: line[ply - 1], arrows: arrows() });
     syncUrl();
+    renderControls();
 
     const mine = isMine(side, p);
     const edges = edgesAt(rep, p);
-    const book = (bookIndex().get(posKey(p)) ?? []).filter(b => !edges.some(e => e.usi === b.usi));
-    const played = movesAt(p);
-    const playedTotal = played.reduce((t, m) => t + m.n, 0);
-    const share = (usi: string) => {
-      const m = played.find(x => x.usi === usi);
-      return m ? `<span class="games">${Math.round(m.share * 100)}% · ${m.n}</span>` : '';
-    };
-    const playedCount = (usi: string) => played.find(m => m.usi === usi)?.n ?? 0;
-    book.sort((a, b) => playedCount(b.usi) - playedCount(a.usi));
-    const fromGames = played.filter(m => !edges.some(e => e.usi === m.usi) && !book.some(b => b.usi === m.usi)).slice(0, 6);
+    const src = sources(p);
+    const source = mine ? src.mine : src.theirs;
+    const freq = sourceMoves(source, p);
+    const candidates: TableRow[] = [
+      ...edges.map(e => ({ usi: e.usi, saved: true })),
+      ...freq.slice(0, 12).map(m => ({ usi: m.usi })),
+      ...bookRows(p),
+      ...movesAt(p).slice(0, 6).map(m => ({ usi: m.usi })),
+    ];
+    let rows = orderRows(candidates, freq);
+    if (!mine) {
+      rows = rows.map(r => {
+        const next = replay([r.usi], p)[1];
+        const answer = next ? edgesAt(rep, next)[0] : undefined;
+        return answer
+          ? { ...r, status: { text: `Your answer: ${moveLabel(next!, answer.usi, notation())}`, kind: 'ok' as const } }
+          : { ...r, status: { text: 'Needs a response', kind: 'need' as const } };
+      });
+    }
+    const last = ply ? `${ply}. ${sideMark(positions[ply - 1].turn)}${moveLabel(positions[ply - 1], line[ply - 1], notation())}` : '';
+    const title = mine
+      ? ply ? `Choose a response to ${last}` : 'Choose your first move'
+      : ply ? `Responses to ${last}` : `${sideName(p.turn)}'s first moves`;
+    const sub = mine
+      ? 'Select from the list or play it on the board.'
+      : 'The moves your opponents play here, most common first. Add your answer to each one.';
+    const name = currentOpening(line.slice(0, ply));
     const lastEdge = ply > 0 ? edgesAt(rep, positions[ply - 1]).find(e => e.usi === line[ply - 1]) : undefined;
-
-    const crumbs = line.map((usi, i) => {
-      const mark = positions[i].turn === 'sente' ? '☗' : '☖';
-      return `<button class="crumb${i === ply - 1 ? ' on' : ''}${i >= ply ? ' ahead' : ''}" data-ply="${i + 1}"><span class="num">${i + 1}</span>${mark}${esc(moveLabel(positions[i], usi, notation()))}</button>`;
-    }).join('');
-
-    const rows = edges.map(e => {
-      const next = replay([e.usi], p)[1];
-      const below = next ? subtreeSize(rep, next) : 0;
-      return `<div class="row" data-usi="${e.usi}" role="button" tabindex="0">
-        <span class="move">${esc(moveLabel(p, e.usi, notation()))}${mistakeBadge(p, e.usi)}</span>
-        <span class="meta">${below ? plural(below, 'move') + ' after' : 'End of line'}${e.srs ? ` · ${describeDue(e.srs)}` : ''} ${share(e.usi)} ${checkBadge(e)}</span>
-        ${e.note ? `<span class="note-snip">${esc(e.note)}</span>` : ''}
-        <button class="icon-btn danger" data-del="${e.usi}" title="Delete this move and everything after it" aria-label="Delete">${icon('trash')}</button>
-      </div>`;
-    }).join('');
-
-    const cols = (['pro', 'engine', 'lishogi', 'club', 'amateur'] as DbId[]).filter(dbAvailable).map(id => ({ id, moves: dbMovesAt(id, p) }));
-    const nAt = (list: ExplorerMove[], usi: string) => list.find(m => m.usi === usi)?.n ?? 0;
-    const dbUsis = [...new Set(cols.flatMap(c => c.moves.slice(0, 6).map(m => m.usi)))]
-      .sort((a, b) => { for (const c of cols) { const d = nAt(c.moves, b) - nAt(c.moves, a); if (d) return d; } return 0; });
-    const dbCell = (list: ExplorerMove[], usi: string) => {
-      const m = list.find(x => x.usi === usi);
-      return m ? `<span class="db-cell" title="${plural(m.n, 'game')}">${Math.round(m.share * 100)}%</span>` : '<span class="db-cell muted">-</span>';
-    };
-    const grid = `grid-template-columns: 1fr ${cols.map(() => (cols.length > 3 ? '50px' : '64px')).join(' ')} 30px`;
-    const dbRows = dbUsis.map(usi => {
-      const inRep = edges.some(e => e.usi === usi);
-      return `<div class="row db-row" style="${grid}" data-usi="${usi}" role="button" tabindex="0">
-        <span class="move">${esc(moveLabel(p, usi, notation()))}${mistakeBadge(p, usi)}${inRep ? ' <span class="badge good">In repertoire</span>' : ''}</span>
-        ${cols.map(c => dbCell(c.moves, usi)).join('')}
-        ${inRep ? '<span class="icon-spacer"></span>' : `<button class="icon-btn" data-add="${usi}" title="Add to repertoire" aria-label="Add">${icon('plus')}</button>`}
-      </div>`;
-    }).join('');
-    const dbSection = dbRows ? `<div class="section">
-        <h3>Common replies <a class="small" href="#/explorer${lineParam(line.slice(0, ply))}${ply ? '&' : '?'}db=pro">Explore</a></h3>
-        <div class="row db-head muted small" style="${grid}"><span class="move">Move</span>${cols.map(c => `<span class="db-cell" title="${plural(c.moves.reduce((t, m) => t + m.n, 0), 'game')} here">${DBS[c.id].short}</span>`).join('')}<span class="icon-spacer"></span></div>
-        ${dbRows}
-      </div>` : '';
-
-    const bookRows = book.slice(0, 8).map(b => `<div class="row book" data-usi="${b.usi}" role="button" tabindex="0">
-        <span class="move">${esc(moveLabel(p, b.usi, notation()))}</span>
-        <span class="meta" title="${esc(b.openings.map(o => o.name).join(', '))}">${esc(b.openings.slice(0, 2).map(o => o.name).join(', '))}${b.openings.length > 2 ? ` +${b.openings.length - 2} more` : ''} ${share(b.usi)}</span>
-        <button class="icon-btn" data-add="${b.usi}" title="Add to repertoire" aria-label="Add">${icon('plus')}</button>
-      </div>`).join('');
-
-    const heading = mine ? `Your move as ${sideName(side)}` : `${sideName(side === 'sente' ? 'gote' : 'sente')}'s replies`;
-    const empty = mine
-      ? 'Play your move on the board to add it to your repertoire.'
-      : 'Play the replies you expect on the board, then add your answer to each one.';
+    const movesLine = line.map((usi, i) =>
+      `<button class="${i === ply - 1 ? 'on' : ''}" data-ply="${i + 1}" style="${i >= ply ? 'opacity:.5' : ''}"><span class="num">${i + 1}.</span>${sideMark(positions[i].turn)}${esc(moveLabel(positions[i], usi, notation()))}</button>`).join('');
 
     panel.innerHTML = `
-      <div class="panel-head">
-        <div class="seg" role="tablist">
-          <a href="#/build/sente" class="${side === 'sente' ? 'on' : ''}">☗ Sente</a>
-          <a href="#/build/gote" class="${side === 'gote' ? 'on' : ''}">☖ Gote</a>
+      <div class="sb-top">
+        <div class="sb-meta" style="justify-content:space-between">
+          <div class="side-switch"><a href="#/build/sente" class="${side === 'sente' ? 'on' : ''}">☗ Sente</a><a href="#/build/gote" class="${side === 'gote' ? 'on' : ''}">☖ Gote</a></div>
+          ${name ? `<span class="opening-name">${esc(name.name)}${name.japanese ? `<span class="jp">${esc(name.japanese)}</span>` : ''}</span>` : ''}
         </div>
-        <a class="btn small ghost" href="#/train/${side}">Train ${sideName(side)}</a>
+        <h1 style="margin-top:18px">${esc(title)}</h1>
+        <p>${sub}</p>
       </div>
-      ${openingStrip(line.slice(0, ply))}
-      <div class="crumbs">${crumbs || '<span class="muted">Starting position</span>'}</div>
+      ${movesLine ? `<div class="moves-line">${movesLine}</div>` : ''}
       ${ply ? mistakeWhy(positions[ply - 1], line[ply - 1], notation(), { playButton: true }) : ''}
-      <div class="controls">
-        <button class="icon-btn" data-nav="first" title="Start position" aria-label="Start position">${icon('first')}</button>
-        <button class="icon-btn" data-nav="back" title="Back (Left arrow)" aria-label="Back">${icon('back')}</button>
-        <button class="icon-btn" data-nav="forward" title="Forward (Right arrow)" aria-label="Forward">${icon('forward')}</button>
-        <button class="icon-btn" data-nav="flip" title="Flip board" aria-label="Flip board">${icon('flip')}</button>
-      </div>
-      <div class="section">
-        <h3><span class="turn-dot ${mine ? 'mine' : 'theirs'}"></span>${heading}</h3>
-        ${rows || `<p class="muted">${empty}</p>`}
-      </div>
-      <div class="engine-slot"></div>
-      ${dbSection}
-      ${book.length ? `<div class="section"><h3>Book moves</h3>${bookRows}</div>` : ''}
-      ${fromGames.length ? `<div class="section"><h3>From your games <span class="muted">${plural(playedTotal, 'game')}</span></h3>${fromGames.map(m => `<div class="row book" data-usi="${m.usi}" role="button" tabindex="0">
-        <span class="move">${esc(moveLabel(p, m.usi, notation()))}</span>
-        <span class="meta">${plural(m.n, 'game')} · ${Math.round(m.share * 100)}%</span>
-        <button class="icon-btn" data-add="${m.usi}" title="Add to repertoire" aria-label="Add">${icon('plus')}</button>
-      </div>`).join('')}</div>` : ''}
+      ${p.isEnd() ? '<p class="sb-body muted">The game is over in this position.</p>' : moveTable({
+        pos: p, line: line.slice(0, ply), rows, source,
+        freqLabel: freqLabel(source, mine),
+        analysis, evals: app.store.settings.evals && engine.supported(), notation: notation(), showAll,
+        title: mine ? 'Potential moves' : 'Opponent moves',
+      })}
       ${lastEdge ? `<div class="section">
         <h3>Note on ${sideMark(positions[ply - 1].turn)}${esc(moveLabel(positions[ply - 1], line[ply - 1], notation()))}</h3>
-        <textarea class="note" rows="3" placeholder="Plans, ideas or reminders for this move">${esc(lastEdge.note ?? '')}</textarea>
+        <textarea class="note" rows="2" placeholder="Plans, ideas or reminders for this move">${esc(lastEdge.note ?? '')}</textarea>
       </div>` : ''}
+      <div class="engine-slot"></div>
+      <div class="sb-actions">
+        ${stats(rep, side).myMoves ? `<a class="sb-action" href="#/train/${side}">Practice your ${sideName(side)} moves<span>${icon('forward')}</span></a>` : ''}
+        <a class="sb-action" href="#/explorer${lineParam(line.slice(0, ply))}${ply ? '&' : '?'}db=${source}">Open in the explorer<span>${icon('forward')}</span></a>
+        ${lastEdge ? `<button class="sb-action danger" data-del-last>Delete ${esc(moveLabel(positions[ply - 1], line[ply - 1], notation()))} and the moves after it</button>` : ''}
+      </div>
       ${reviewSection()}`;
 
     panel.querySelector('.engine-slot')!.replaceWith(enginePanel.el);
     const key = line.slice(0, ply).join(',');
     if (!reviewing && key !== lastEngineKey) {
       lastEngineKey = key;
+      analysis = undefined;
       enginePanel.setPosition(line.slice(0, ply), p);
     }
   }
 
-  panel.addEventListener('click', e => {
+  function renderControls() {
+    controls.innerHTML = `
+      <button data-nav="first" title="Start position" aria-label="Start position" ${ply ? '' : 'disabled'}>${icon('first')}</button>
+      <button data-nav="back" title="Back (Left arrow)" aria-label="Back" ${ply ? '' : 'disabled'}>${icon('back')}</button>
+      <button data-nav="forward" title="Forward (Right arrow)" aria-label="Forward">${icon('forward')}</button>
+      <button data-nav="flip" title="Flip board" aria-label="Flip board">${icon('flip')}</button>`;
+  }
+
+  el.addEventListener('click', e => {
     const t = e.target as HTMLElement;
+    if (t.closest('.sg-board, .hand')) return;
+    if (t.closest('[data-show-more]')) { showAll = !showAll; render(); return; }
+    if (t.closest('[data-del-last]') && ply > 0) {
+      const at = positions[ply - 1];
+      const usi = line[ply - 1];
+      if (!confirm(`Delete ${moveLabel(at, usi, notation())} and every move after it?`)) return;
+      removeMove(rep, at, usi);
+      app.persist();
+      line = line.slice(0, ply - 1);
+      positions = replay(line);
+      ply = line.length;
+      render();
+      return;
+    }
     const del = t.closest<HTMLElement>('[data-del]');
     if (del) {
       const usi = del.dataset.del!;
@@ -304,12 +307,12 @@ export function buildView(app: App, side: Side, initialLine: string[]): View {
     }
     const pl = t.closest<HTMLElement>('[data-play]');
     if (pl) { playMove(pl.dataset.play!); return; }
-    const row = t.closest<HTMLElement>('.row[data-usi]');
+    const row = t.closest<HTMLElement>('.mt-row[data-usi], .row[data-usi]');
     if (row) playMove(row.dataset.usi!);
   });
 
   panel.addEventListener('keydown', e => {
-    const row = (e.target as HTMLElement).closest<HTMLElement>('.row[data-usi]');
+    const row = (e.target as HTMLElement).closest<HTMLElement>('.mt-row[data-usi], .row[data-usi]');
     if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); playMove(row.dataset.usi!); }
   });
 
@@ -334,6 +337,7 @@ export function buildView(app: App, side: Side, initialLine: string[]): View {
     destroy() {
       reviewing = false;
       document.removeEventListener('keydown', onKey);
+      clearTimeout(tableTimer);
       enginePanel.destroy();
       board.destroy();
     },
