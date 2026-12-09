@@ -102,8 +102,14 @@ export function castlesView(app: App, initialSide: Side, initialId?: string, ini
     reset();
     const id = castle ? `&c=${castle.id}` : '';
     const vs = w.castle ? `&vs=${w.castle}` : w.strategy ? `&vss=${w.strategy}` : '';
-    window.history.replaceState(null, '', `#/castles?side=${side}${id}${vs}`);
+    syncUrl(`${id}${vs}`);
     render();
+  }
+
+  let urlRest = '';
+  function syncUrl(rest = urlRest) {
+    urlRest = rest;
+    window.history.replaceState(null, '', `#/castles?side=${side}${rest}${tab === 'pick' ? '&tab=pick' : ''}`);
   }
 
   /** Plays the opponent's next build move that is still legal and captures nothing. */
@@ -291,7 +297,7 @@ export function castlesView(app: App, initialSide: Side, initialId?: string, ini
     // Switching sides keeps the same castle, so it can be practiced mirrored.
     if (s) { e.preventDefault(); if (s !== side) { side = s; load(castle, want); } return; }
     const tb = t.closest<HTMLElement>('[data-tab]')?.dataset.tab as typeof tab | undefined;
-    if (tb) { e.preventDefault(); tab = tb; return render(); }
+    if (tb) { e.preventDefault(); tab = tb; syncUrl(); return render(); }
     const ps = t.closest<HTMLElement>('[data-pick-s]')?.dataset.pickS as Strategy | undefined;
     if (ps) { pickWant = { strategy: ps }; return render(); }
     const pick = t.closest<HTMLElement>('[data-castle]')?.dataset.castle;
